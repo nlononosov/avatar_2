@@ -27,8 +27,11 @@ function registerBotRoutes(app) {
     }
   });
 
-  app.get('/bot/status', (_req, res) => {
-    res.json(status());
+  app.get('/bot/status', (req, res) => {
+    const uid = req.cookies.uid ? String(req.cookies.uid) : null;
+    const overall = status();
+    const current = uid ? status(uid) : { streamerId: null, running: false, ready: false, channel: null, activeAvatars: [] };
+    res.json({ ...overall, current });
   });
 }
 

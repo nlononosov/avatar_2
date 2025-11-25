@@ -1,4 +1,4 @@
-const { getUserByTwitchId, getAvatarByTwitchId, getUserGifts, getUserGiftStats, getAvailableGifts, updateAvatarPart, getUserCoins, addUserCoins, getLockedSkins, getUserPurchasedSkins, isSkinPurchased, purchaseSkin, purchaseSkinsBundle, getSkinPrice, getAllSkinsWithPrices, updateSkinPrice, bulkUpdateSkinPrices, getGiftInfo, refreshSkinsFromFilesystem, getAllUsers, grantSkinToUser, revokeSkinFromUser, grantSkinsToUser, revokeSkinsFromUser } = require('../db');
+const { getUserByTwitchId, getAvatarByTwitchId, getUserGifts, getUserGiftStats, getAvailableGifts, updateAvatarPart, getUserCoins, addUserCoins, getLockedSkins, getUserPurchasedSkins, isSkinPurchased, purchaseSkin, purchaseSkinsBundle, getSkinPrice, getAllSkinsWithPrices, updateSkinPrice, bulkUpdateSkinPrices, getGiftInfo, refreshSkinsFromFilesystem, getAllUsers, grantSkinToUser, revokeSkinFromUser, grantSkinsToUser, revokeSkinsFromUser, createPromoCode, getPromoCodes, getPromoCode, assignPromoCodeToUser, getUserPromo, incrementPromoUsage, addPromoCoins, deletePromoCode } = require('../db');
 
 function registerMyAvatarRoute(app) {
 
@@ -75,6 +75,10 @@ function registerMyAvatarRoute(app) {
 
       // Начисляем монеты
       const newCoins = addUserCoins(userId, amount);
+      const promo = getUserPromo(userId);
+      if (promo && promo.code) {
+        addPromoCoins(promo.code, amount);
+      }
       
       // Отмечаем платеж как обработанный
       markPaymentProcessed(paymentId);
@@ -111,6 +115,10 @@ function registerMyAvatarRoute(app) {
 
     try {
       const newCoins = addUserCoins(uid, amount);
+      const promo = getUserPromo(uid);
+      if (promo && promo.code) {
+        addPromoCoins(promo.code, amount);
+      }
       
       res.json({
         success: true,
@@ -144,14 +152,21 @@ function registerMyAvatarRoute(app) {
         return res.status(400).json({ error: 'Skin not found or not locked' });
       }
 
-      const result = purchaseSkin(uid, skinType, skinId, price);
+      const promo = getUserPromo(uid);
+      const discountPercent = promo?.discountPercent || 0;
+      const discountMultiplier = discountPercent > 0 ? Math.max(0, (100 - discountPercent) / 100) : 1;
+      const finalPrice = discountPercent > 0 ? Math.max(1, Math.ceil(price * discountMultiplier)) : price;
+
+      const result = purchaseSkin(uid, skinType, skinId, finalPrice);
       
       if (result.success) {
         res.json({
           success: true,
           data: { 
             newCoins: result.newCoins,
-            message: 'Скин успешно куплен!'
+            message: 'Скин успешно куплен!',
+            discountApplied: discountPercent > 0 ? discountPercent : 0,
+            finalPrice
           }
         });
       } else {
@@ -176,15 +191,207 @@ function registerMyAvatarRoute(app) {
     }
 
     try {
-      const result = purchaseSkinsBundle(uid, items);
+      const promo = getUserPromo(uid);
+      const discountPercent = promo?.discountPercent || 0;
+      const result = purchaseSkinsBundle(uid, items, discountPercent);
       if (result.success) {
-        res.json({ success: true, data: { newCoins: result.newCoins, purchasedCount: result.purchasedCount, totalPrice: result.totalPrice } });
+        res.json({ success: true, data: { newCoins: result.newCoins, purchasedCount: result.purchasedCount, totalPrice: result.totalPrice, discountApplied: discountPercent > 0 ? discountPercent : 0 } });
       } else {
         res.status(400).json({ error: result.error || 'Failed to purchase bundle' });
       }
     } catch (error) {
       console.error('Error purchasing bundle:', error);
       res.status(500).json({ error: 'Failed to purchase bundle' });
+    }
+  });
+
+  // API: получить информацию о промокоде пользователя
+  app.get('/api/promo/status', (req, res) => {
+    const uid = req.cookies.uid;
+    if (!uid) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+
+    try {
+      const promo = getUserPromo(uid);
+      res.json({
+        success: true,
+        data: promo
+      });
+    } catch (error) {
+      console.error('Error getting user promo status:', error);
+      res.status(500).json({ error: 'Failed to load promo status' });
+    }
+  });
+
+  // API: применить промокод
+  app.post('/api/promo/apply', (req, res) => {
+    const uid = req.cookies.uid;
+    if (!uid) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+
+    const { code } = req.body;
+    if (!code || typeof code !== 'string') {
+      return res.status(400).json({ error: 'Введите корректный промокод' });
+    }
+
+    try {
+      const promo = getPromoCode(code);
+      if (!promo) {
+        return res.status(404).json({ error: 'Промокод не найден' });
+      }
+
+      const assignResult = assignPromoCodeToUser(uid, code);
+      if (!assignResult.success) {
+        return res.status(400).json({ error: assignResult.error });
+      }
+
+      incrementPromoUsage(code);
+
+      // Если промокод содержит пресет (комплект скинов), выдаем все скины
+      if (promo.skin_type === 'preset' && promo.skin_id) {
+        try {
+          const skins = JSON.parse(promo.skin_id);
+          if (Array.isArray(skins)) {
+            const results = skins.map(skin => {
+              const grantResult = grantSkinToUser(uid, skin.skinType, skin.skinId);
+              if (!grantResult.success) {
+                console.warn(`Failed to grant promo skin ${skin.skinType}_${skin.skinId} to user ${uid}`);
+              }
+              return grantResult.success;
+            });
+            const successCount = results.filter(r => r).length;
+            if (successCount < skins.length) {
+              console.warn(`Only ${successCount}/${skins.length} skins granted for promo code ${code}`);
+            }
+          }
+        } catch (parseError) {
+          console.error('Error parsing promo preset skins:', parseError);
+        }
+      } else if (promo.skin_type && promo.skin_id) {
+        // Старый формат - один скин
+        const grantResult = grantSkinToUser(uid, promo.skin_type, promo.skin_id);
+        if (!grantResult.success) {
+          console.warn(`Failed to grant promo skin ${promo.skin_type}_${promo.skin_id} to user ${uid}`);
+        }
+      }
+
+      res.json({
+        success: true,
+        data: {
+          promo: {
+            code: promo.code,
+            description: promo.description,
+            skinType: promo.skin_type,
+            skinId: promo.skin_id,
+            discountPercent: promo.discount_percent || 0
+          },
+          message: promo.skin_type === 'preset' 
+            ? 'Промокод активирован! Скидка 10% применена, доступ к комплекту скинов предоставлен.'
+            : 'Промокод активирован! Скидка 10% применена, доступ к скину предоставлен.'
+        }
+      });
+    } catch (error) {
+      console.error('Error applying promo code:', error);
+      res.status(500).json({ error: 'Не удалось активировать промокод' });
+    }
+  });
+
+  // Admin: получить список промокодов
+  app.get('/api/admin/promocodes', (req, res) => {
+    const uid = req.cookies.uid;
+    if (!uid) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+
+    const user = getUserByTwitchId(uid);
+    if (!user || user.login !== '1_tosik_1') {
+      return res.status(403).json({ error: 'Access denied' });
+    }
+
+    try {
+      const promoCodes = getPromoCodes();
+      res.json({ success: true, data: promoCodes });
+    } catch (error) {
+      console.error('Error getting promo codes:', error);
+      res.status(500).json({ error: 'Failed to get promo codes' });
+    }
+  });
+
+  // Admin: создать новый промокод
+  app.post('/api/admin/promocodes', (req, res) => {
+    const uid = req.cookies.uid;
+    if (!uid) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+
+    const user = getUserByTwitchId(uid);
+    if (!user || user.login !== '1_tosik_1') {
+      return res.status(403).json({ error: 'Access denied' });
+    }
+
+      const { code, description, skinType, skinId } = req.body;
+      if (!code || !skinType || !skinId) {
+        return res.status(400).json({ error: 'Укажите код и целевой скин' });
+      }
+
+      try {
+        // Если skinType === 'preset', то skinId содержит JSON массив скинов
+        // Сохраняем как есть, а при активации будем выдавать все скины
+        const result = createPromoCode({
+          code,
+          description,
+          skinType,
+          skinId, // Может быть JSON массивом если skinType === 'preset'
+          createdBy: user.login,
+          discountPercent: 10
+        });
+
+      if (!result.success) {
+        return res.status(400).json({ error: result.error });
+      }
+
+      res.json({ success: true, data: { code: result.code } });
+    } catch (error) {
+      console.error('Error creating promo code:', error);
+      res.status(500).json({ error: 'Failed to create promo code' });
+    }
+  });
+
+  // Admin: удалить промокод
+  app.post('/api/admin/promocodes/delete', (req, res) => {
+    const uid = req.cookies.uid;
+    if (!uid) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+
+    const user = getUserByTwitchId(uid);
+    if (!user || user.login !== '1_tosik_1') {
+      return res.status(403).json({ error: 'Access denied' });
+    }
+
+    const { code } = req.body || {};
+    if (!code || typeof code !== 'string') {
+      return res.status(400).json({ error: 'Укажите промокод для удаления' });
+    }
+
+    try {
+      const result = deletePromoCode(code);
+      if (!result.success) {
+        return res.status(400).json({ error: result.error || 'Не удалось удалить промокод' });
+      }
+
+      res.json({
+        success: true,
+        data: {
+          removedCode: code.toUpperCase(),
+          clearedUsers: result.clearedUsers || 0
+        }
+      });
+    } catch (error) {
+      console.error('Error deleting promo code:', error);
+      res.status(500).json({ error: 'Failed to delete promo code' });
     }
   });
 
@@ -664,7 +871,10 @@ function registerMyAvatarRoute(app) {
             <h3 style="margin: 0 0 15px; color: #fbbf24; font-size: 18px;">\${typeName}</h3>
             <div class="skins-grid">
               \${groupedSkins[skinType].map(skin => \`
-                <div class="skin-card \${skin.isLocked ? 'locked' : ''}" data-skin-id="\${skin.skinType}_\${skin.skinId}">
+                <div class="skin-card \${skin.isLocked ? 'locked' : ''}" 
+                     data-skin-id="\${skin.skinType}_\${skin.skinId}" 
+                     data-skin-type="\${skin.skinType}" 
+                     data-skin-id-only="\${skin.skinId}">
                   <div class="skin-preview">
                     <img src="\${skin.path}" alt="\${skin.name}">
                   </div>
@@ -751,14 +961,26 @@ function registerMyAvatarRoute(app) {
 
       const skinsToUpdate = [];
       modifiedSkins.forEach(skinId => {
-        const [skinType, skinIdPart] = skinId.split('_');
         const card = document.querySelector(\`[data-skin-id="\${skinId}"]\`);
+        if (!card) {
+          console.error('Карточка скина не найдена:', skinId);
+          return;
+        }
+        
+        // Используем data-атрибуты для получения правильных значений
+        const skinType = card.dataset.skinType;
+        const skinIdOnly = card.dataset.skinIdOnly;
         const priceInput = card.querySelector('.price-input');
         const lockCheckbox = card.querySelector('.lock-checkbox input');
         
+        if (!skinType || !skinIdOnly || !priceInput || !lockCheckbox) {
+          console.error('Не удалось найти необходимые элементы для скина:', skinId);
+          return;
+        }
+        
         skinsToUpdate.push({
-          skinType,
-          skinId: skinIdPart,
+          skinType: skinType,
+          skinId: skinIdOnly,
           price: parseInt(priceInput.value) || 0,
           isLocked: lockCheckbox.checked
         });
@@ -1329,6 +1551,125 @@ function registerMyAvatarRoute(app) {
     position: relative;
     z-index: 1;
   }
+
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .promo-btn {
+    background: transparent;
+    border: 2px dashed var(--primary);
+    color: var(--primary);
+    padding: 10px 16px;
+    border-radius: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .promo-btn:hover:not([disabled]) {
+    background: rgba(124, 58, 237, 0.15);
+  }
+
+  .promo-btn[disabled] {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .promo-status {
+    font-size: 13px;
+    color: var(--text-secondary);
+    margin-top: 6px;
+    text-align: right;
+  }
+
+  .admin-card {
+    background: #111827;
+    border-radius: 16px;
+    padding: 20px;
+    margin-bottom: 30px;
+    border: 1px solid #1f2937;
+    box-shadow: 0 10px 30px rgba(0,0,0,.35);
+  }
+
+  .admin-description {
+    margin: 0 0 15px;
+    color: var(--text-secondary);
+  }
+
+  .promo-form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px;
+  }
+
+  .promo-form-grid label {
+    display: flex;
+    flex-direction: column;
+    font-size: 13px;
+    color: var(--text-secondary);
+    gap: 6px;
+  }
+
+  .promo-form-grid input {
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 2px solid #1f2937;
+    background: #0f172a;
+    color: var(--text-primary);
+  }
+
+  .promo-form-grid input:focus {
+    outline: none;
+    border-color: var(--primary);
+  }
+
+  .promo-form-actions {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    margin-top: 15px;
+  }
+
+  .promo-status-text {
+    font-size: 13px;
+    color: var(--text-secondary);
+  }
+
+  .promo-codes-list {
+    margin-top: 20px;
+    border-top: 1px solid #1f2937;
+    padding-top: 20px;
+  }
+
+  .promo-skin-option:hover {
+    border-color: #6366f1 !important;
+    background: #1f2937 !important;
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);
+  }
+
+  .promo-codes-table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .promo-codes-table th,
+  .promo-codes-table td {
+    padding: 10px;
+    border-bottom: 1px solid #1f2937;
+    text-align: left;
+    font-size: 13px;
+  }
+
+  .promo-codes-table th {
+    color: var(--text-secondary);
+    font-weight: 600;
+  }
   
   .coins-icon { 
     font-size: 20px; 
@@ -1825,6 +2166,13 @@ function registerMyAvatarRoute(app) {
   .option-item img { width: 48px; height: 48px; object-fit: contain; margin-bottom: 6px; }
   .option-item .name { font-size: 11px; font-weight: 600; }
   .option-item.selected .name { color: white; font-weight: 700; }
+  .option-item.placeholder { border: 2px dashed #4b5563; background: #111827; }
+  .option-item.placeholder:hover { border-color: #7c3aed; background: #1f2937; }
+  .option-item.placeholder .empty-slot { width: 48px; height: 48px; margin: 0 auto 6px; border-radius: 8px; border: 2px dashed #374151; background: rgba(55, 65, 81, 0.3); }
+  .option-item.placeholder .name { color: #9ca3af; }
+  .option-item.placeholder.selected { border-color: #a855f7; background: rgba(124, 58, 237, 0.2); }
+  .option-item.placeholder.selected .empty-slot { border-color: #a855f7; background: rgba(124, 58, 237, 0.15); }
+  .option-item.placeholder.selected .name { color: #f9fafb; }
 
   /* Скины в окне настройки: компактные превью и горизонтальная прокрутка */
   .presets-carousel { 
@@ -2130,6 +2478,7 @@ function registerMyAvatarRoute(app) {
             <p><b>${displayName || 'Пользователь'}</b> ${login ? `(@${login})` : ''}</p>
           </div>
         </div>
+        <div class="header-actions">
         <div class="coins-counter" id="coinsCounter">
           <span class="coins-icon">
             <svg width="20" height="20" viewBox="0 0 20 20" style="image-rendering: pixelated; image-rendering: -moz-crisp-edges; image-rendering: crisp-edges;">
@@ -2150,7 +2499,10 @@ function registerMyAvatarRoute(app) {
           </span>
           <span id="coinsAmount">0</span>
         </div>
+          <button class="promo-btn" id="promoBtn">Промокод</button>
       </div>
+      </div>
+      <div class="promo-status" id="promoStatusText"></div>
     </div>
 
     <div style="display: flex; gap: 15px; margin-bottom: 30px; flex-wrap: wrap;">
@@ -2166,14 +2518,71 @@ function registerMyAvatarRoute(app) {
       ${login === '1_tosik_1' ? '<a href="/admin/users" class="btn btn-secondary" style="text-decoration: none;"><span>🧑‍💼</span> Доступ к скинам</a>' : ''}
     </div>
 
+    ${login === '1_tosik_1' ? `
+    <div class="admin-card promo-admin-card">
+      <h2>🎟️ Управление промокодами</h2>
+      <p class="admin-description">Создавайте промокоды, отслеживайте их использование и выдавайте доступ к премиальным скинам.</p>
+      <form id="promoCreateForm" class="promo-form">
+        <div class="promo-form-grid">
+          <label>
+            Код
+            <input type="text" id="promoCodeField" placeholder="HERO2025" required />
+          </label>
+          <label>
+            Описание
+            <input type="text" id="promoDescriptionField" placeholder="Описание промокода" />
+          </label>
+          <label style="grid-column: span 2;">
+            Скин
+            <div style="display: flex; gap: 10px; align-items: flex-end;">
+              <div style="flex: 1;">
+                <button type="button" class="btn secondary" id="selectPromoSkinBtn" style="width: 100%;">
+                  <span id="selectedSkinText">Выбрать комплект скинов</span>
+                </button>
+                <input type="hidden" id="promoSkinTypeField" />
+                <input type="hidden" id="promoSkinIdField" />
+              </div>
+              <div id="selectedSkinPreview" style="width: 80px; height: 80px; border: 2px solid #374151; border-radius: 8px; display: none; background: #1f2937; overflow: hidden; position: relative;">
+                <!-- Превью будет отображаться здесь -->
+              </div>
+            </div>
+          </label>
+        </div>
+        <div class="promo-form-actions">
+          <button type="submit" class="btn purchase">Создать промокод</button>
+          <span id="promoCreateStatus" class="promo-status-text"></span>
+        </div>
+      </form>
+      <div id="promoCodesList" class="promo-codes-list">
+        Загрузка списка промокодов...
+      </div>
+    </div>
+    
+    <!-- Promo Skin Selection Modal -->
+    <div id="promoSkinSelectModal" class="modal">
+      <div class="modal-content" style="max-width: 900px; max-height: 90vh; overflow-y: auto;">
+        <div class="modal-header">
+          <h2>Выбор скина для промокода</h2>
+          <span class="close" id="promoSkinSelectClose">&times;</span>
+        </div>
+        <div id="promoSkinSelectGrid" class="customize-grid" style="padding: 20px;">
+          <!-- Скины будут загружены здесь -->
+        </div>
+        <div class="modal-actions" style="padding: 15px; border-top: 1px solid #374151;">
+          <button class="btn secondary" id="promoSkinSelectCancel">Отмена</button>
+        </div>
+      </div>
+    </div>
+    ` : ''}
+
     <div class="main-content">
       <div class="avatar-section">
         <h2>Текущий аватар</h2>
         <div class="avatar" aria-label="Аватар по слоям">
-          <img class="layer body"    alt="body"    src="/parts/body/${avatar?.body_skin || 'body_skin_1'}.png">
-          <img class="layer face"    alt="face"    src="/parts/face/${avatar?.face_skin || 'face_skin_1'}.png">
-          <img class="layer clothes" alt="clothes" src="/parts/clothes/${avatar?.clothes_type || 'clothes_type_1'}.png">
-          <img class="layer others"  alt="others"  src="/parts/others/${avatar?.others_type || 'others_1'}.png">
+          <img class="layer body"    alt="body"    src="/parts/body/${avatar?.body_skin || 'body_skin_1'}.png" data-default-part="${avatar?.body_skin || 'body_skin_1'}">
+          <img class="layer face"    alt="face"    src="/parts/face/${avatar?.face_skin || 'face_skin_1'}.png" data-default-part="${avatar?.face_skin || 'face_skin_1'}">
+          <img class="layer clothes" alt="clothes" ${avatar?.clothes_type ? `src="/parts/clothes/${avatar.clothes_type}.png"` : ''} data-default-part="${avatar?.clothes_type || ''}">
+          <img class="layer others"  alt="others"  ${avatar?.others_type ? `src="/parts/others/${avatar.others_type}.png"` : ''} data-default-part="${avatar?.others_type || ''}">
         </div>
       </div>
 
@@ -2228,7 +2637,7 @@ function registerMyAvatarRoute(app) {
       <div class="modal-content">
         <div class="modal-header">
           <h2>Настройка внешнего вида</h2>
-          <span class="close">&times;</span>
+          <span class="close" id="customizeClose">&times;</span>
         </div>
         <div style="margin-bottom: 15px; padding: 12px; background: #1e40af; border-radius: 8px; color: #dbeafe; font-size: 13px;">
           <strong>💡 Подсказка:</strong> Текущие слои уже выбраны. Кликните на те варианты, которые хотите изменить. Заблокированные скины можно купить за монетки!
@@ -2240,7 +2649,6 @@ function registerMyAvatarRoute(app) {
         </div>
         <div class="modal-actions">
           <button class="btn secondary" id="backBtn">Назад</button>
-          <button class="btn primary" id="saveChangesBtn" style="display: none;">💾 Сохранить изменения</button>
         </div>
       </div>
     </div>
@@ -2381,6 +2789,28 @@ function registerMyAvatarRoute(app) {
       </div>
     </div>
 
+    <!-- Promo Code Modal -->
+    <div id="promoModal" class="modal">
+      <div class="modal-content purchase-modal">
+        <div class="modal-header">
+          <h2>Активация промокода</h2>
+          <span class="close" id="promoClose">&times;</span>
+        </div>
+        <div class="purchase-content">
+          <div class="purchase-info">
+            <p>Введите промокод, чтобы получить скидку 10% на все скины и доступ к специальному скину.</p>
+            <input type="text" id="promoCodeInput" placeholder="Например, HERO2025" class="add-coins-input" style="text-transform: uppercase;">
+            <div id="promoError" class="add-coins-error" style="display:none;"></div>
+            <div id="promoSuccess" style="display:none; color:#10b981; margin-top:8px; font-size:13px;"></div>
+          </div>
+          <div class="purchase-actions">
+            <button class="btn secondary" id="promoCancel">Отмена</button>
+            <button class="btn purchase" id="promoApplyBtn">Активировать</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <script>
       const userId = '${uid}';
       let availableParts = {};
@@ -2390,6 +2820,30 @@ function registerMyAvatarRoute(app) {
       let lockedSkins = {};
       let currentPurchaseSkin = null;
       let presetDefinitions = [];
+      let isSavingChanges = false;
+      let saveChangesPending = false;
+      const promoBtn = document.getElementById('promoBtn');
+      const promoStatusText = document.getElementById('promoStatusText');
+      const promoModal = document.getElementById('promoModal');
+      const promoClose = document.getElementById('promoClose');
+      const promoCancel = document.getElementById('promoCancel');
+      const promoApplyBtn = document.getElementById('promoApplyBtn');
+      const promoCodeInput = document.getElementById('promoCodeInput');
+      const promoError = document.getElementById('promoError');
+      const promoSuccess = document.getElementById('promoSuccess');
+      const promoStatusDefault = 'Активируйте промокод и получите скидку 10% на все скины.';
+      const promoCodesList = document.getElementById('promoCodesList');
+      const promoCreateForm = document.getElementById('promoCreateForm');
+      const promoCreateStatus = document.getElementById('promoCreateStatus');
+      const promoCodeField = document.getElementById('promoCodeField');
+      const promoDescriptionField = document.getElementById('promoDescriptionField');
+      const promoSkinTypeField = document.getElementById('promoSkinTypeField');
+      const promoSkinIdField = document.getElementById('promoSkinIdField');
+      const isAdmin = ${login === '1_tosik_1' ? true : false};
+      let promoInfo = null;
+      if (promoStatusText) {
+        promoStatusText.textContent = promoStatusDefault;
+      }
       
       
       // Загрузка монет пользователя
@@ -2423,6 +2877,203 @@ function registerMyAvatarRoute(app) {
         }
       }
 
+      async function loadPromoStatus() {
+        try {
+          const response = await fetch('/api/promo/status');
+          const data = await response.json();
+          if (data.success) {
+            promoInfo = data.data;
+            updatePromoUI();
+            // Обновляем цены после загрузки промокода
+            if (document.getElementById('customizeModal').style.display === 'block') {
+              renderPresetInterface();
+            }
+          } else {
+            console.error('Error loading promo status:', data.error);
+          }
+        } catch (error) {
+          console.error('Error loading promo status:', error);
+        }
+      }
+
+      function updatePromoUI() {
+        if (!promoStatusText || !promoBtn) return;
+        if (promoInfo && promoInfo.code) {
+          promoBtn.textContent = 'Промокод активирован';
+          promoBtn.disabled = true;
+          
+          let skinText = '';
+          if (promoInfo.skinId) {
+            try {
+              // Проверяем, является ли skinId JSON-массивом (preset)
+              const parsed = JSON.parse(promoInfo.skinId);
+              if (Array.isArray(parsed) && parsed.length > 0) {
+                skinText = ', доступ к комплекту скинов';
+              } else {
+                skinText = ', доступ к скину';
+              }
+            } catch (e) {
+              // Если не JSON, значит это обычный скин
+              skinText = ', доступ к скину';
+            }
+          }
+          
+          const discount = promoInfo.discountPercent || 10;
+          promoStatusText.textContent = 'Активирован промокод ' + promoInfo.code + ': скидка ' + discount + '%' + skinText + '.';
+        } else {
+          promoBtn.textContent = 'Промокод';
+          promoBtn.disabled = false;
+          promoStatusText.textContent = promoStatusDefault;
+        }
+      }
+
+      function openPromoModal() {
+        if (!promoModal || !promoBtn || promoBtn.disabled) return;
+        promoModal.style.display = 'block';
+        if (promoError) promoError.style.display = 'none';
+        if (promoSuccess) promoSuccess.style.display = 'none';
+        if (promoCodeInput) {
+          promoCodeInput.value = '';
+          promoCodeInput.focus();
+        }
+      }
+
+      function closePromoModal() {
+        if (!promoModal) return;
+        promoModal.style.display = 'none';
+      }
+
+      async function applyPromoCode() {
+        if (!promoCodeInput) return;
+        const rawCode = promoCodeInput.value.trim();
+        if (!rawCode) {
+          if (promoError) {
+            promoError.textContent = 'Введите промокод';
+            promoError.style.display = 'block';
+          }
+          return;
+        }
+
+        if (promoError) promoError.style.display = 'none';
+        if (promoSuccess) promoSuccess.style.display = 'none';
+        if (promoApplyBtn) promoApplyBtn.disabled = true;
+
+        try {
+          const response = await fetch('/api/promo/apply', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ code: rawCode })
+          });
+          const data = await response.json();
+          if (data.success) {
+            promoInfo = data.data?.promo || null;
+            updatePromoUI();
+            // Перезагружаем заблокированные скины, чтобы новый скин появился
+            await loadLockedSkins();
+            // Обновляем цены после активации промокода
+            if (document.getElementById('customizeModal').style.display === 'block') {
+              renderPresetInterface();
+            }
+            if (promoSuccess) {
+              promoSuccess.textContent = data.data?.message || 'Промокод активирован!';
+              promoSuccess.style.display = 'block';
+            }
+            setTimeout(() => {
+              closePromoModal();
+            }, 1200);
+          } else {
+            if (promoError) {
+              promoError.textContent = data.error || 'Не удалось активировать промокод';
+              promoError.style.display = 'block';
+            }
+          }
+        } catch (error) {
+          console.error('Error applying promo code:', error);
+          if (promoError) {
+            promoError.textContent = 'Не удалось активировать промокод';
+            promoError.style.display = 'block';
+          }
+        } finally {
+          if (promoApplyBtn) promoApplyBtn.disabled = false;
+        }
+      }
+
+      // Проверка наличия файла слоя
+      async function checkPartExists(layer, partId) {
+        if (!layer || !partId) {
+          return false;
+        }
+        try {
+          const url = '/api/avatar/check-part?layer=' + encodeURIComponent(layer) + '&partId=' + encodeURIComponent(partId);
+          const response = await fetch(url);
+          const data = await response.json();
+          return data.success && data.data.exists;
+        } catch (error) {
+          console.error('Error checking part exists:', error);
+          return false;
+        }
+      }
+
+      async function updateMainAvatarPreview(selections) {
+        const layers = ['body', 'face', 'clothes', 'others'];
+        for (const layer of layers) {
+          const img = document.querySelector('.avatar .layer.' + layer);
+          if (!img) continue;
+
+          const selectedId = selections[layer];
+          if ((layer === 'clothes' || layer === 'others') && (!selectedId || selectedId === '__empty__')) {
+            img.style.display = 'none';
+            img.dataset.currentPart = '';
+            img.removeAttribute('src');
+            continue;
+          }
+
+          const partId = selectedId && selectedId !== '__empty__'
+            ? selectedId
+            : (img.dataset.currentPart || img.dataset.defaultPart);
+
+          if (!partId) {
+            img.style.display = 'none';
+            img.dataset.currentPart = '';
+            img.removeAttribute('src');
+            continue;
+          }
+
+          // Проверяем наличие файла перед загрузкой
+          const exists = await checkPartExists(layer, partId);
+          if (!exists) {
+            // Если файла нет, скрываем слой
+            img.style.display = 'none';
+            img.dataset.currentPart = '';
+            img.removeAttribute('src');
+            continue;
+          }
+
+          const newSrc = '/parts/' + layer + '/' + partId + '.png';
+          if (img.getAttribute('src') !== newSrc) {
+            img.setAttribute('src', newSrc);
+          }
+          img.style.display = '';
+          img.dataset.currentPart = partId;
+        }
+      }
+
+      function normalizeSkinIdForKey(skinType, skinId) {
+        if (typeof skinId !== 'string') {
+          return skinId;
+        }
+        const prefix = skinType + '_';
+        if (skinId.startsWith(prefix)) {
+          return skinId.slice(prefix.length);
+        }
+        return skinId;
+      }
+
+      function makeSkinKey(skinType, skinId) {
+        const normalizedId = normalizeSkinIdForKey(skinType, skinId);
+        return skinType + '_' + normalizedId;
+      }
+
       // Загрузка заблокированных скинов
       async function loadLockedSkins() {
         try {
@@ -2432,8 +3083,10 @@ function registerMyAvatarRoute(app) {
           if (data.success) {
             lockedSkins = {};
             data.data.forEach(skin => {
-              const key = \`\${skin.skin_type}_\${skin.skin_id}\`;
-              lockedSkins[key] = skin;
+              const primaryKey = makeSkinKey(skin.skin_type, skin.skin_id);
+              const rawKey = skin.skin_type + '_' + skin.skin_id;
+              lockedSkins[primaryKey] = skin;
+              lockedSkins[rawKey] = skin;
             });
           } else {
             console.error('Error loading locked skins:', data.error);
@@ -2445,22 +3098,45 @@ function registerMyAvatarRoute(app) {
 
       // Проверка, заблокирован ли скин
       function isSkinLocked(skinType, skinId) {
-        const key = \`\${skinType}_\${skinId}\`;
-        return lockedSkins[key] && !lockedSkins[key].isPurchased;
+        if (!skinType || !skinId) {
+          return false;
+        }
+        const key = makeSkinKey(skinType, skinId);
+        const skin = lockedSkins[key];
+        return !!(skin && !skin.isPurchased);
       }
 
-      // Получение цены скина
+      // Получение базовой цены скина
       function getSkinPrice(skinType, skinId) {
-        const key = \`\${skinType}_\${skinId}\`;
-        return lockedSkins[key] ? lockedSkins[key].price : 0;
+        if (!skinType || !skinId) {
+          return 0;
+        }
+        const key = makeSkinKey(skinType, skinId);
+        const skin = lockedSkins[key];
+        return skin ? skin.price : 0;
+      }
+
+      // Получение финальной цены с учетом промокода
+      function getFinalPrice(skinType, skinId) {
+        const basePrice = getSkinPrice(skinType, skinId);
+        if (basePrice === 0) return 0;
+
+        if (promoInfo && promoInfo.code && promoInfo.discountPercent) {
+          const discountPercent = promoInfo.discountPercent || 10;
+          const discountMultiplier = Math.max(0, (100 - discountPercent) / 100);
+          return Math.max(1, Math.ceil(basePrice * discountMultiplier));
+        }
+
+        return basePrice;
       }
 
       // Показать модальное окно покупки
       function showPurchaseModal(skinType, skinId) {
-        const price = getSkinPrice(skinType, skinId);
-        if (price === 0) return;
+        const basePrice = getSkinPrice(skinType, skinId);
+        if (basePrice === 0) return;
 
-        currentPurchaseSkin = { skinType, skinId, price };
+        const finalPrice = getFinalPrice(skinType, skinId);
+        currentPurchaseSkin = { skinType, skinId, price: finalPrice, basePrice };
         
         // Находим информацию о скине
         const skinInfo = availableParts[skinType]?.find(part => part.id === skinId);
@@ -2468,8 +3144,18 @@ function registerMyAvatarRoute(app) {
 
         // Обновляем модальное окно
         document.getElementById('purchaseSkinName').textContent = skinInfo.name;
-        document.getElementById('purchasePriceAmount').textContent = price.toLocaleString('ru-RU');
-        document.getElementById('purchaseDescription').textContent = \`Купить \${skinInfo.name} за \${price} монет?\`;
+        const priceElement = document.getElementById('purchasePriceAmount');
+        if (priceElement) {
+          priceElement.textContent = finalPrice.toLocaleString('ru-RU');
+          if (promoInfo && promoInfo.code && finalPrice < basePrice) {
+            priceElement.innerHTML = '<span style="text-decoration: line-through; color: #9ca3af; margin-right: 8px;">' + basePrice.toLocaleString('ru-RU') + '</span>' + finalPrice.toLocaleString('ru-RU');
+          }
+        }
+        const discount = promoInfo && promoInfo.code ? promoInfo.discountPercent || 10 : 0;
+        const descriptionText = discount > 0 && finalPrice < basePrice 
+          ? 'Купить ' + skinInfo.name + ' за ' + finalPrice + ' монет? (скидка ' + discount + '%)'
+          : 'Купить ' + skinInfo.name + ' за ' + finalPrice + ' монет?';
+        document.getElementById('purchaseDescription').textContent = descriptionText;
         
         // Показываем превью скина
         const preview = document.getElementById('purchaseSkinPreview');
@@ -2492,11 +3178,17 @@ function registerMyAvatarRoute(app) {
       // Покупка скина (пакет недостающих частей)
       let currentPresetPurchase = null; // { preset: string, items: [{skinType, skinId}], totalPrice }
 
-      function showPurchasePresetModal(presetKey, missingItems, totalPrice) {
+      function showPurchasePresetModal(presetKey, missingItems, baseTotalPrice) {
         const preset = findPresetByKey(presetKey);
         if (!preset) return;
 
-        currentPresetPurchase = { preset: presetKey, items: missingItems, totalPrice };
+        // Пересчитываем цену с учетом промокода
+        const finalTotalPrice = missingItems.reduce((sum, p) => {
+          const finalPrice = getFinalPrice(p.skinType, p.skinId);
+          return sum + finalPrice;
+        }, 0);
+
+        currentPresetPurchase = { preset: presetKey, items: missingItems, totalPrice: finalTotalPrice };
 
         // Превью скина
         const preview = document.getElementById('purchasePresetPreview');
@@ -2513,9 +3205,19 @@ function registerMyAvatarRoute(app) {
 
         const presetTitle = formatPresetTitle(presetKey, preset);
         document.getElementById('purchasePresetName').textContent = 'Полный скин «' + presetTitle + '»';
-        document.getElementById('purchasePresetPriceAmount').textContent = totalPrice.toLocaleString('ru-RU');
+        const priceElement = document.getElementById('purchasePresetPriceAmount');
+        if (priceElement) {
+          if (promoInfo && promoInfo.code && finalTotalPrice < baseTotalPrice) {
+            const discount = promoInfo.discountPercent || 10;
+            priceElement.innerHTML = '<span style="text-decoration: line-through; color: #9ca3af; margin-right: 8px;">' + baseTotalPrice.toLocaleString('ru-RU') + '</span>' + finalTotalPrice.toLocaleString('ru-RU');
+            document.getElementById('purchasePresetDescription').textContent = 'Списать монеты за недостающие части скина? (скидка ' + discount + '%)';
+          } else {
+            priceElement.textContent = finalTotalPrice.toLocaleString('ru-RU');
+            document.getElementById('purchasePresetDescription').textContent = 'Списать монеты за недостающие части скина?';
+          }
+        }
         const confirmBtn = document.getElementById('purchasePresetConfirm');
-        if (currentCoins < totalPrice) {
+        if (currentCoins < finalTotalPrice) {
           confirmBtn.disabled = true;
           confirmBtn.textContent = 'Недостаточно монет';
         } else {
@@ -2655,9 +3357,24 @@ function registerMyAvatarRoute(app) {
         const grid = document.getElementById('customizeGrid');
         grid.innerHTML = '';
 
-        Object.keys(availableParts).forEach(layer => {
-          const parts = availableParts[layer];
-          if (parts.length === 0) return;
+        const layers = Object.keys(availableParts);
+        let hasAnyOptions = false;
+
+        layers.forEach(layer => {
+          const baseParts = Array.isArray(availableParts[layer]) ? availableParts[layer] : [];
+          const ownedParts = baseParts.filter(part => !isSkinLocked(layer, part.id));
+
+          const orderedParts = [];
+          if (layer === 'clothes' || layer === 'others') {
+            orderedParts.push({ id: '__empty__', name: 'Пусто', path: '', placeholder: true });
+          }
+          orderedParts.push(...ownedParts);
+
+          if (orderedParts.length === 0) {
+            return;
+          }
+
+          hasAnyOptions = true;
 
           const section = document.createElement('div');
           section.className = 'layer-section';
@@ -2665,30 +3382,32 @@ function registerMyAvatarRoute(app) {
           const layerName = layer === 'body' ? 'Тело' : 
                            layer === 'face' ? 'Лицо' : 
                            layer === 'clothes' ? 'Одежда' : 'Аксессуары';
-          
-          section.innerHTML = \`
-            <h3>\${layerName}</h3>
-            <div class="options-grid" id="\${layer}Options">
-              \${parts.map(part => {
-                const isLocked = isSkinLocked(layer, part.id);
-                const price = isLocked ? getSkinPrice(layer, part.id) : 0;
-                
-                return \`
-                  <div class="option-item \${isLocked ? 'locked' : ''}" data-layer="\${layer}" data-part-id="\${part.id}" data-locked="\${isLocked}">
-                    <img src="\${part.path}" alt="\${part.name}">
-                    <div class="name">\${part.name}</div>
-                    \${isLocked ? \`
-                      <div class="lock-overlay">🔒</div>
-                      <div class="price">\${price}</div>
-                    \` : ''}
-                  </div>
-                \`;
-              }).join('')}
-            </div>
-          \`;
+
+          const optionsHtml = orderedParts.map(part => {
+            const isPlaceholder = part.id === '__empty__';
+            const previewHtml = isPlaceholder
+              ? '<div class="empty-slot"></div>'
+              : '<img src="' + part.path + '" alt="' + part.name + '">';
+
+            return ''
+              + '<div class="option-item ' + (isPlaceholder ? 'placeholder' : '') + '" data-layer="' + layer + '" data-part-id="' + part.id + '">' 
+              +   previewHtml
+              +   '<div class="name">' + (isPlaceholder ? 'Пусто' : part.name) + '</div>'
+              + '</div>';
+          }).join('');
+
+          section.innerHTML = ''
+            + '<h3>' + layerName + '</h3>'
+            + '<div class="options-grid" id="' + layer + 'Options">'
+            +   optionsHtml
+            + '</div>';
           
           grid.appendChild(section);
         });
+
+        if (!hasAnyOptions) {
+          grid.innerHTML = '<p class="empty-options">Нет доступных частей для детальной настройки. Купите элементы в магазине.</p>';
+        }
 
         // Load current avatar data and pre-select current parts
         loadCurrentAvatarData();
@@ -2698,24 +3417,26 @@ function registerMyAvatarRoute(app) {
           item.addEventListener('click', function() {
             const layer = this.dataset.layer;
             const partId = this.dataset.partId;
-            const isLocked = this.dataset.locked === 'true';
+            const isPlaceholder = partId === '__empty__';
             
-            if (isLocked) {
-              // Показываем модальное окно покупки
-              showPurchaseModal(layer, partId);
-              return;
-            }
-            
-            // Remove selected class from other items in same layer
-            document.querySelectorAll(\`[data-layer="\${layer}"]\`).forEach(el => {
+            document.querySelectorAll('[data-layer="' + layer + '"]').forEach(el => {
               el.classList.remove('selected');
             });
             
-            // Add selected class to clicked item
             this.classList.add('selected');
             
-            // Store selection
-            currentSelections[layer] = partId;
+            currentSelections[layer] = isPlaceholder ? '__empty__' : partId;
+
+            // Немедленно обновляем превью, чтобы изменения были видны сразу
+            const previewSelections = {
+              body: currentSelections.body,
+              face: currentSelections.face,
+              clothes: currentSelections.clothes ?? '__empty__',
+              others: currentSelections.others ?? '__empty__'
+            };
+            updateMainAvatarPreview(previewSelections);
+
+            saveChanges();
           });
         });
       }
@@ -2778,6 +3499,30 @@ function registerMyAvatarRoute(app) {
             });
             return { key: key.toString(), parts: presetParts };
           });
+
+          const sortPresetsByAvailability = (presets) => {
+            const available = [];
+            const locked = [];
+
+            presets.forEach(preset => {
+              const hasLockedParts = Object.entries(preset.parts || {}).some(([layer, part]) => {
+                if (!part || !part.id) {
+                  return false;
+                }
+                return isSkinLocked(layer, part.id);
+              });
+
+              if (hasLockedParts) {
+                locked.push(preset);
+              } else {
+                available.push(preset);
+              }
+            });
+
+            return [...available, ...locked];
+          };
+
+          presetDefinitions = sortPresetsByAvailability(presetDefinitions);
         }
 
         if (!presetDefinitions.length) {
@@ -2850,7 +3595,16 @@ function registerMyAvatarRoute(app) {
         };
 
         const getMissingTotalPrice = (presetKey) => {
-          return getMissingParts(presetKey).reduce((sum, p) => sum + (getSkinPrice(p.skinType, p.skinId) || 0), 0);
+          return getMissingParts(presetKey).reduce((sum, p) => {
+            const basePrice = getSkinPrice(p.skinType, p.skinId) || 0;
+            if (basePrice === 0) return sum;
+            if (promoInfo && promoInfo.code && promoInfo.discountPercent) {
+              const discountPercent = promoInfo.discountPercent || 10;
+              const discountMultiplier = Math.max(0, (100 - discountPercent) / 100);
+              return sum + Math.max(1, Math.ceil(basePrice * discountMultiplier));
+            }
+            return sum + basePrice;
+          }, 0);
         };
 
         document.querySelectorAll('.preset-card').forEach(card => {
@@ -2883,8 +3637,6 @@ function registerMyAvatarRoute(app) {
           toDetailedBtn.addEventListener('click', () => {
             loadAvailableParts();
             currentCustomizeView = 'detailed';
-            const saveBtn = document.getElementById('saveChangesBtn');
-            if (saveBtn) saveBtn.style.display = 'block';
           });
         }
 
@@ -2915,8 +3667,8 @@ function registerMyAvatarRoute(app) {
           key: presetKey,
           body: preset.parts.body ? preset.parts.body.id : null,
           face: preset.parts.face ? preset.parts.face.id : null,
-          clothes: preset.parts.clothes ? preset.parts.clothes.id : null,
-          others: preset.parts.others ? preset.parts.others.id : null
+          clothes: preset.parts.clothes ? preset.parts.clothes.id : '__empty__',
+          others: preset.parts.others ? preset.parts.others.id : '__empty__'
         };
 
         // Применяем скин сразу (без перехода в детальную настройку)
@@ -2930,10 +3682,11 @@ function registerMyAvatarRoute(app) {
         Object.assign(currentSelections, selections);
 
         const updates = Object.entries(selections).map(([partType, partId]) => {
+          const normalizedPartId = partId === '__empty__' ? null : partId;
           return fetch('/api/avatar/update', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ userId: userId, partType, partId })
+            body: JSON.stringify({ userId: userId, partType, partId: normalizedPartId })
           });
         });
 
@@ -2952,8 +3705,12 @@ function registerMyAvatarRoute(app) {
                 body: JSON.stringify({ userId: userId, streamerId: userId })
               });
             } catch (_) {}
-            // Обновляем страницу, чтобы показать применённые изменения
-            location.reload();
+            updateMainAvatarPreview({
+              body: currentSelections.body,
+              face: currentSelections.face,
+              clothes: currentSelections.clothes ?? '__empty__',
+              others: currentSelections.others ?? '__empty__'
+            });
           } catch (e) {
             console.error('Error applying preset:', e);
             alert('Ошибка при применении скина');
@@ -2978,9 +3735,32 @@ function registerMyAvatarRoute(app) {
               others: avatar.others_type
             };
 
+            updateMainAvatarPreview({
+              body: base.body,
+              face: base.face,
+              clothes: base.clothes ?? '__empty__',
+              others: base.others ?? '__empty__'
+            });
+
             // Заполняем currentSelections всеми текущими частями
             [['body', base.body], ['face', base.face], ['clothes', base.clothes], ['others', base.others]].forEach(([layer, value]) => {
+              // Для clothes и others обрабатываем null как '__empty__'
+              if (layer === 'clothes' || layer === 'others') {
+                if (value == null) {
+                  currentSelections[layer] = '__empty__';
+                  // Выделяем "Пусто" визуально
+                  const placeholderEl = document.querySelector(\`[data-layer="\${layer}"][data-part-id="__empty__"]\`);
+                  if (placeholderEl) {
+                    document.querySelectorAll(\`[data-layer="\${layer}"]\`).forEach(el => el.classList.remove('selected'));
+                    placeholderEl.classList.add('selected');
+                  }
+                  return;
+                }
+              }
+              
+              // Для body и face, а также для clothes/others с реальным значением
               if (!value) return;
+              
               // Сохраняем в currentSelections
               currentSelections[layer] = value;
               // Выделяем визуально в интерфейсе
@@ -2988,6 +3768,14 @@ function registerMyAvatarRoute(app) {
               if (item) {
                 document.querySelectorAll(\`[data-layer="\${layer}"]\`).forEach(el => el.classList.remove('selected'));
                 item.classList.add('selected');
+              } else if (layer === 'clothes' || layer === 'others') {
+                // Если элемент не найден (например, файл не существует), выбираем "Пусто"
+                const placeholderEl = document.querySelector(\`[data-layer="\${layer}"][data-part-id="__empty__"]\`);
+                if (placeholderEl) {
+                  document.querySelectorAll(\`[data-layer="\${layer}"]\`).forEach(el => el.classList.remove('selected'));
+                  placeholderEl.classList.add('selected');
+                  currentSelections[layer] = '__empty__';
+                }
               }
             });
           }
@@ -2998,6 +3786,12 @@ function registerMyAvatarRoute(app) {
 
       // Save changes
       async function saveChanges() {
+        if (isSavingChanges) {
+          saveChangesPending = true;
+          return;
+        }
+        isSavingChanges = true;
+        saveChangesPending = false;
         // Убеждаемся, что все части сохранены, даже если пользователь их не менял
         // Загружаем текущие данные аватара, чтобы сохранить все части
         try {
@@ -3005,31 +3799,50 @@ function registerMyAvatarRoute(app) {
           const avatarData = await avatarResponse.json();
           
           // Объединяем текущие данные с выбранными пользователем
-          const allSelections = {
-            body: currentSelections.body || (avatarData.success ? avatarData.data.body_skin : null),
-            face: currentSelections.face || (avatarData.success ? avatarData.data.face_skin : null),
-            clothes: currentSelections.clothes || (avatarData.success ? avatarData.data.clothes_type : null),
-            others: currentSelections.others || (avatarData.success ? avatarData.data.others_type : null)
-          };
-          
-          // Фильтруем null значения
-          const selectionsToSave = {};
+          const avatarDefaults = avatarData.success ? {
+            body: avatarData.data.body_skin,
+            face: avatarData.data.face_skin,
+            clothes: avatarData.data.clothes_type,
+            others: avatarData.data.others_type
+          } : {};
+
+          const allSelections = {};
           ['body', 'face', 'clothes', 'others'].forEach(layer => {
-            if (allSelections[layer]) {
-              selectionsToSave[layer] = allSelections[layer];
+            const currentValue = currentSelections[layer];
+
+            if (currentValue === '__empty__') {
+              allSelections[layer] = '__empty__';
+              return;
+            }
+
+            if (currentValue) {
+              allSelections[layer] = currentValue;
+              return;
+            }
+
+            const fallback = avatarDefaults[layer];
+            if (fallback) {
+              allSelections[layer] = fallback;
+            } else if (layer === 'clothes' || layer === 'others') {
+              allSelections[layer] = '__empty__';
             }
           });
 
-          // Сохраняем все части
-          const promises = Object.keys(selectionsToSave).map(layer => {
-            const partId = selectionsToSave[layer];
+          Object.entries(allSelections).forEach(([layer, value]) => {
+            currentSelections[layer] = value;
+          });
+
+          const selectionsToSave = Object.entries(allSelections).filter(([, value]) => value !== undefined);
+
+          const promises = selectionsToSave.map(([layer, partId]) => {
+            const normalizedPartId = partId === '__empty__' ? null : partId;
             return fetch('/api/avatar/update', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 userId: userId,
                 partType: layer,
-                partId: partId
+                partId: normalizedPartId
               })
             });
           });
@@ -3057,11 +3870,26 @@ function registerMyAvatarRoute(app) {
           } catch (streamError) {
             console.log('User not active on stream or stream not available');
           }
-          
-          location.reload(); // Reload to show updated avatar
+
+          updateMainAvatarPreview({
+            body: allSelections.body,
+            face: allSelections.face,
+            clothes: allSelections.clothes ?? '__empty__',
+            others: allSelections.others ?? '__empty__'
+          });
+
+          // Перезагружаем данные из базы, чтобы синхронизировать currentSelections
+          // Это особенно важно для случаев, когда сохраняется null (__empty__)
+          await loadCurrentAvatarData();
         } catch (error) {
           console.error('Error saving changes:', error);
           alert('Ошибка при сохранении изменений');
+        } finally {
+          isSavingChanges = false;
+          if (saveChangesPending) {
+            saveChangesPending = false;
+            saveChanges();
+          }
         }
       }
 
@@ -3073,7 +3901,7 @@ function registerMyAvatarRoute(app) {
       // Modal controls
       const modal = document.getElementById('customizeModal');
       const customizeBtn = document.getElementById('customizeBtn');
-      const closeBtn = document.querySelector('.close');
+      const closeBtn = document.getElementById('customizeClose');
       const backBtn = document.getElementById('backBtn');
       let currentCustomizeView = 'presets'; // 'presets' | 'detailed'
 
@@ -3092,17 +3920,17 @@ function registerMyAvatarRoute(app) {
         currentCustomizeView = 'presets';
       });
 
-      closeBtn.addEventListener('click', () => {
-        modal.style.display = 'none';
-      });
+      if (closeBtn) {
+        closeBtn.addEventListener('click', () => {
+          modal.style.display = 'none';
+        });
+      }
 
       if (backBtn) {
         backBtn.addEventListener('click', () => {
           if (currentCustomizeView === 'detailed') {
             renderPresetInterface();
             currentCustomizeView = 'presets';
-            const saveBtn = document.getElementById('saveChangesBtn');
-            if (saveBtn) saveBtn.style.display = 'none';
           } else {
             modal.style.display = 'none';
           }
@@ -3111,10 +3939,8 @@ function registerMyAvatarRoute(app) {
 
       // Save changes button handler
       const saveChangesBtn = document.getElementById('saveChangesBtn');
-      if (saveChangesBtn) {
-        saveChangesBtn.addEventListener('click', async () => {
-          await saveChanges();
-        });
+      if (saveChangesBtn && saveChangesBtn.parentNode) {
+        saveChangesBtn.parentNode.removeChild(saveChangesBtn);
       }
 
       // Purchase modal handlers
@@ -3455,9 +4281,488 @@ function registerMyAvatarRoute(app) {
         }
       });
 
-      // Загружаем монеты и заблокированные скины при загрузке страницы
+      // Инициализация слоев - проверка наличия файлов
+      async function initializeLayers() {
+        const layers = ['body', 'face', 'clothes', 'others'];
+        for (const layer of layers) {
+          const img = document.querySelector('.avatar .layer.' + layer);
+          if (!img) continue;
+
+          const defaultPart = img.dataset.defaultPart;
+          if (!defaultPart) {
+            // Если нет defaultPart, скрываем слой (особенно важно для clothes и others)
+            img.style.display = 'none';
+            img.removeAttribute('src');
+            img.dataset.currentPart = '';
+            continue;
+          }
+
+          // Проверяем наличие файла
+          const exists = await checkPartExists(layer, defaultPart);
+          if (!exists) {
+            // Если файла нет, скрываем слой
+            img.style.display = 'none';
+            img.removeAttribute('src');
+            img.dataset.currentPart = '';
+          }
+        }
+      }
+
+      // Промокоды: обработчики событий
+      if (promoBtn) {
+        promoBtn.addEventListener('click', openPromoModal);
+      }
+      if (promoClose) {
+        promoClose.addEventListener('click', closePromoModal);
+      }
+      if (promoCancel) {
+        promoCancel.addEventListener('click', closePromoModal);
+      }
+      if (promoApplyBtn) {
+        promoApplyBtn.addEventListener('click', applyPromoCode);
+      }
+      if (promoCodeInput) {
+        promoCodeInput.addEventListener('keypress', (e) => {
+          if (e.key === 'Enter') {
+            applyPromoCode();
+          }
+        });
+        promoCodeInput.addEventListener('input', () => {
+          if (promoError) promoError.style.display = 'none';
+          if (promoSuccess) promoSuccess.style.display = 'none';
+        });
+      }
+      window.addEventListener('click', (event) => {
+        if (promoModal && event.target === promoModal) {
+          closePromoModal();
+        }
+      });
+
+      // Админ: загрузка списка промокодов
+      async function loadPromoCodesList() {
+        if (!isAdmin || !promoCodesList) return;
+        try {
+          const response = await fetch('/api/admin/promocodes');
+          const data = await response.json();
+          if (data.success && data.data) {
+            renderPromoCodesList(data.data);
+          } else {
+            promoCodesList.innerHTML = '<p style="color: #ef4444;">Ошибка загрузки промокодов</p>';
+          }
+        } catch (error) {
+          console.error('Error loading promo codes:', error);
+          if (promoCodesList) {
+            promoCodesList.innerHTML = '<p style="color: #ef4444;">Ошибка загрузки промокодов</p>';
+          }
+        }
+      }
+
+      function renderPromoCodesList(promoCodes) {
+        if (!promoCodesList) return;
+        if (!promoCodes || promoCodes.length === 0) {
+          promoCodesList.innerHTML = '<p style="color: #9ca3af;">Промокодов пока нет</p>';
+          return;
+        }
+        const html = promoCodes.map(pc => {
+          const usageCount = pc.usage_count || 0;
+          const assignedUsers = pc.assigned_users || 0;
+          const createdDate = new Date(pc.created_at).toLocaleDateString('ru-RU');
+          return \`<div class="promo-code-item" style="padding: 12px; border: 1px solid #374151; border-radius: 8px; margin-bottom: 8px; background: #1f2937;">
+            <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 8px;">
+              <div>
+                <strong style="color: #fbbf24; font-size: 16px;">\${pc.code}</strong>
+                \${pc.description ? '<p style="margin: 4px 0; color: #9ca3af; font-size: 13px;">' + pc.description + '</p>' : ''}
+              </div>
+              <div style="text-align: right; font-size: 12px; color: #9ca3af;">
+                <div>Использовано: <strong style="color: #10b981;">\${usageCount}</strong></div>
+                <div>Активировано: <strong style="color: #3b82f6;">\${assignedUsers}</strong></div>
+              </div>
+            </div>
+            <div style="font-size: 12px; color: #6b7280;">
+              <div>Скидка: <strong>\${pc.discount_percent || 10}%</strong></div>
+              <div>\${pc.skin_type === 'preset' ? 'Комплект скинов (пресет)' : \`Скин: <strong>\${pc.skin_type}/\${pc.skin_id}</strong>\`}</div>
+              <div>Куплено монет: <strong>\${(pc.coins_purchased_total || 0).toLocaleString('ru-RU')}</strong></div>
+              <div>Создан: \${createdDate}</div>
+            </div>
+            \${isAdmin ? \`<div style="margin-top: 10px; display: flex; justify-content: flex-end;">
+              <button class="promo-delete-btn" data-code="\${pc.code}" style="background: #b91c1c; border: none; color: #fff; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 12px;">
+                Удалить
+              </button>
+            </div>\` : ''}
+          </div>\`;
+        }).join('');
+        promoCodesList.innerHTML = html;
+
+        if (isAdmin) {
+          promoCodesList.querySelectorAll('.promo-delete-btn').forEach(btn => {
+            btn.addEventListener('click', async (e) => {
+              e.preventDefault();
+              const code = btn.dataset.code;
+              if (!code) {
+                return;
+              }
+              const confirmed = window.confirm(\`Удалить промокод \${code}? Пользователи, которые его активировали, смогут ввести новый.\`);
+              if (!confirmed) {
+                return;
+              }
+              try {
+                const response = await fetch('/api/admin/promocodes/delete', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ code })
+                });
+                const data = await response.json();
+                if (data.success) {
+                  if (promoCreateStatus) {
+                    promoCreateStatus.textContent = \`Промокод \${code} удален. Пользователи могут активировать новый.\`;
+                    promoCreateStatus.style.color = '#10b981';
+                  }
+                  loadPromoCodesList();
+                } else {
+                  if (promoCreateStatus) {
+                    promoCreateStatus.textContent = data.error || 'Не удалось удалить промокод';
+                    promoCreateStatus.style.color = '#ef4444';
+                  }
+                }
+              } catch (error) {
+                console.error('Error deleting promo code:', error);
+                if (promoCreateStatus) {
+                  promoCreateStatus.textContent = 'Ошибка удаления промокода';
+                  promoCreateStatus.style.color = '#ef4444';
+                }
+              }
+            });
+          });
+        }
+      }
+
+      // Админ: выбор пресета (комплекта скинов) для промокода
+      let selectedPromoPreset = null;
+      const promoSkinSelectModal = document.getElementById('promoSkinSelectModal');
+      const selectPromoSkinBtn = document.getElementById('selectPromoSkinBtn');
+      const promoSkinSelectGrid = document.getElementById('promoSkinSelectGrid');
+      const promoSkinSelectClose = document.getElementById('promoSkinSelectClose');
+      const promoSkinSelectCancel = document.getElementById('promoSkinSelectCancel');
+      const selectedSkinText = document.getElementById('selectedSkinText');
+      const selectedSkinPreview = document.getElementById('selectedSkinPreview');
+      const selectedSkinPreviewImg = document.getElementById('selectedSkinPreviewImg');
+      
+      console.log('Инициализация промокода:', {
+        isAdmin,
+        selectPromoSkinBtn: !!selectPromoSkinBtn,
+        promoSkinSelectModal: !!promoSkinSelectModal,
+        promoSkinSelectGrid: !!promoSkinSelectGrid
+      });
+
+      async function openPromoSkinSelectModal() {
+        console.log('openPromoSkinSelectModal вызвана', { promoSkinSelectModal, promoSkinSelectGrid });
+        if (!promoSkinSelectModal || !promoSkinSelectGrid) {
+          console.error('Модальное окно или сетка не найдены');
+          return;
+        }
+        
+        try {
+          // Загружаем все доступные части для формирования пресетов
+          const response = await fetch('/api/avatar/parts');
+          const data = await response.json();
+          if (!data.success || !data.data) {
+            promoSkinSelectGrid.innerHTML = '<p style="color: #ef4444;">Ошибка загрузки скинов</p>';
+            return;
+          }
+
+          availableParts = data.data || {};
+          
+          // Формируем пресеты аналогично renderPresetInterface
+          const layers = ['body', 'face', 'clothes', 'others'];
+          const layerMaps = {};
+          layers.forEach(layer => {
+            layerMaps[layer] = new Map();
+            (availableParts?.[layer] || []).forEach(part => {
+              const key = derivePresetKey(part.id);
+              if (!key) return;
+              if (!layerMaps[layer].has(key)) {
+                layerMaps[layer].set(key, part);
+              }
+            });
+          });
+
+          const requiredLayers = ['body', 'face', 'clothes'];
+          let intersection = null;
+          requiredLayers.forEach(layer => {
+            const map = layerMaps[layer];
+            if (!map) return;
+            const currentKeys = Array.from(map.keys());
+            if (intersection === null) {
+              intersection = new Set(currentKeys);
+            } else {
+              intersection = new Set([...intersection].filter(key => map.has(key)));
+            }
+          });
+
+          const sortKeys = keys => keys.sort((a, b) => {
+            const aNum = Number(a);
+            const bNum = Number(b);
+            const aIsNum = !Number.isNaN(aNum);
+            const bIsNum = !Number.isNaN(bNum);
+            if (aIsNum && bIsNum) return aNum - bNum;
+            if (aIsNum) return -1;
+            if (bIsNum) return 1;
+            return a.localeCompare(b, 'ru', { sensitivity: 'base', numeric: true });
+          });
+
+          let presetDefs = [];
+          if (intersection && intersection.size) {
+            const sortedKeys = sortKeys(Array.from(intersection));
+            presetDefs = sortedKeys.map(key => {
+              const presetParts = {};
+              layers.forEach(layer => {
+                const part = layerMaps[layer]?.get(key);
+                if (part) {
+                  presetParts[layer] = part;
+                }
+              });
+              return { key: key.toString(), parts: presetParts };
+            });
+          }
+
+          if (presetDefs.length === 0) {
+            promoSkinSelectGrid.innerHTML = '<p style="color: #9ca3af;">Нет доступных комплектов скинов</p>';
+            promoSkinSelectModal.style.display = 'block';
+            return;
+          }
+
+          // Отображаем пресеты
+          let html = '<div class="presets-carousel" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 20px;">';
+          
+          presetDefs.forEach(preset => {
+            const bodyPart = preset.parts.body;
+            const facePart = preset.parts.face;
+            const clothesPart = preset.parts.clothes;
+            const othersPart = preset.parts.others;
+            const name = formatPresetTitle(preset.key, preset);
+            
+            html += '<div class="option-item preset-card promo-preset-option" style="cursor: pointer; border: 2px solid #374151; border-radius: 12px; padding: 12px; background: #1f2937; transition: all 0.2s;" data-preset-key="' + preset.key + '">';
+            html += '<div class="avatar preset-preview" style="width: 120px; height: 120px; margin: 0 auto 8px; position: relative;">';
+            if (bodyPart) html += '<img class="layer body" alt="body" src="' + bodyPart.path + '" style="position: absolute; width: 100%; height: 100%; object-fit: contain;">';
+            if (facePart) html += '<img class="layer face" alt="face" src="' + facePart.path + '" style="position: absolute; width: 100%; height: 100%; object-fit: contain;">';
+            if (clothesPart) html += '<img class="layer clothes" alt="clothes" src="' + clothesPart.path + '" style="position: absolute; width: 100%; height: 100%; object-fit: contain;">';
+            if (othersPart) html += '<img class="layer others" alt="others" src="' + othersPart.path + '" style="position: absolute; width: 100%; height: 100%; object-fit: contain;">';
+            html += '</div>';
+            html += '<div class="name" style="text-align: center; color: #d1d5db; font-size: 13px; font-weight: 500;">' + name + '</div>';
+            html += '</div>';
+          });
+          
+          html += '</div>';
+          promoSkinSelectGrid.innerHTML = html;
+
+          // Добавляем обработчики кликов
+          promoSkinSelectGrid.querySelectorAll('.promo-preset-option').forEach(item => {
+            item.addEventListener('click', function() {
+              // Убираем выделение с других элементов
+              promoSkinSelectGrid.querySelectorAll('.promo-preset-option').forEach(el => {
+                el.style.border = '2px solid #374151';
+                el.style.background = '#1f2937';
+              });
+              
+              // Выделяем выбранный элемент
+              this.style.border = '2px solid #fbbf24';
+              this.style.background = '#374151';
+              
+              // Сохраняем выбранный пресет
+              const presetKey = this.dataset.presetKey;
+              const preset = presetDefs.find(p => p.key === presetKey);
+              if (!preset) return;
+              
+              const presetName = formatPresetTitle(preset.key, preset);
+              
+              // Собираем все скины из пресета
+              const skins = [];
+              layers.forEach(layer => {
+                const part = preset.parts[layer];
+                if (part && part.id) {
+                  skins.push({
+                    skinType: layer,
+                    skinId: part.id
+                  });
+                }
+              });
+              
+              selectedPromoPreset = {
+                key: presetKey,
+                name: presetName,
+                parts: preset.parts,
+                skins: skins
+              };
+
+              // Сохраняем JSON с массивом скинов в скрытые поля
+              const skinTypeField = document.getElementById('promoSkinTypeField');
+              const skinIdField = document.getElementById('promoSkinIdField');
+              if (skinTypeField) skinTypeField.value = 'preset';
+              if (skinIdField) skinIdField.value = JSON.stringify(skins);
+
+              // Обновляем текст кнопки и превью
+              if (selectedSkinText) {
+                selectedSkinText.textContent = presetName;
+              }
+              
+              // Показываем превью пресета
+              if (selectedSkinPreview) {
+                let previewHtml = '<div style="width: 80px; height: 80px; position: relative; margin: 0 auto;">';
+                if (preset.parts.body) previewHtml += '<img src="' + preset.parts.body.path + '" style="position: absolute; width: 100%; height: 100%; object-fit: contain;">';
+                if (preset.parts.face) previewHtml += '<img src="' + preset.parts.face.path + '" style="position: absolute; width: 100%; height: 100%; object-fit: contain;">';
+                if (preset.parts.clothes) previewHtml += '<img src="' + preset.parts.clothes.path + '" style="position: absolute; width: 100%; height: 100%; object-fit: contain;">';
+                if (preset.parts.others) previewHtml += '<img src="' + preset.parts.others.path + '" style="position: absolute; width: 100%; height: 100%; object-fit: contain;">';
+                previewHtml += '</div>';
+                selectedSkinPreview.innerHTML = previewHtml;
+                selectedSkinPreview.style.display = 'block';
+              }
+
+              // Закрываем модальное окно через небольшую задержку для визуального эффекта
+              setTimeout(() => {
+                if (promoSkinSelectModal) {
+                  promoSkinSelectModal.style.display = 'none';
+                }
+              }, 300);
+            });
+          });
+
+          promoSkinSelectModal.style.display = 'block';
+        } catch (error) {
+          console.error('Error loading presets for promo:', error);
+          promoSkinSelectGrid.innerHTML = '<p style="color: #ef4444;">Ошибка загрузки комплектов скинов</p>';
+        }
+      }
+
+      function closePromoSkinSelectModal() {
+        if (promoSkinSelectModal) {
+          promoSkinSelectModal.style.display = 'none';
+        }
+      }
+
+      // Обработчики для модального окна выбора скина
+      if (isAdmin) {
+        if (selectPromoSkinBtn) {
+          selectPromoSkinBtn.addEventListener('click', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            console.log('Кнопка выбора скина нажата');
+            openPromoSkinSelectModal();
+          });
+        } else {
+          console.error('Кнопка selectPromoSkinBtn не найдена');
+        }
+        
+        if (promoSkinSelectClose) {
+          promoSkinSelectClose.addEventListener('click', closePromoSkinSelectModal);
+        }
+        if (promoSkinSelectCancel) {
+          promoSkinSelectCancel.addEventListener('click', closePromoSkinSelectModal);
+        }
+        if (promoSkinSelectModal) {
+          window.addEventListener('click', (event) => {
+            if (event.target === promoSkinSelectModal) {
+              closePromoSkinSelectModal();
+            }
+          });
+        }
+      }
+
+      // Админ: обработка формы создания промокода
+      if (promoCreateForm && isAdmin) {
+        promoCreateForm.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          if (!promoCodeField || !promoSkinTypeField || !promoSkinIdField) return;
+
+          const code = promoCodeField.value.trim().toUpperCase();
+          const description = promoDescriptionField ? promoDescriptionField.value.trim() : '';
+          const skinType = promoSkinTypeField.value.trim();
+          const skinId = promoSkinIdField.value.trim();
+
+          if (!code) {
+            if (promoCreateStatus) {
+              promoCreateStatus.textContent = 'Введите код промокода';
+              promoCreateStatus.style.color = '#ef4444';
+            }
+            return;
+          }
+          if (!skinType || !skinId) {
+            if (promoCreateStatus) {
+              promoCreateStatus.textContent = 'Выберите комплект скинов для промокода';
+              promoCreateStatus.style.color = '#ef4444';
+            }
+            return;
+          }
+
+          if (promoCreateStatus) {
+            promoCreateStatus.textContent = 'Создание...';
+            promoCreateStatus.style.color = '#6b7280';
+          }
+
+          try {
+            const response = await fetch('/api/admin/promocodes', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ code, description, skinType, skinId })
+            });
+            const data = await response.json();
+            if (data.success) {
+              if (promoCreateStatus) {
+                promoCreateStatus.textContent = 'Промокод создан!';
+                promoCreateStatus.style.color = '#10b981';
+              }
+              promoCreateForm.reset();
+              selectedPromoPreset = null;
+              if (selectedSkinText) selectedSkinText.textContent = 'Выбрать комплект скинов';
+              if (selectedSkinPreview) {
+                selectedSkinPreview.style.display = 'none';
+                selectedSkinPreview.innerHTML = '';
+              }
+              if (promoSkinTypeField) promoSkinTypeField.value = '';
+              if (promoSkinIdField) promoSkinIdField.value = '';
+              loadPromoCodesList();
+              setTimeout(() => {
+                if (promoCreateStatus) {
+                  promoCreateStatus.textContent = '';
+                }
+              }, 2000);
+            } else {
+              if (promoCreateStatus) {
+                promoCreateStatus.textContent = data.error || 'Ошибка создания промокода';
+                promoCreateStatus.style.color = '#ef4444';
+              }
+            }
+          } catch (error) {
+            console.error('Error creating promo code:', error);
+            if (promoCreateStatus) {
+              promoCreateStatus.textContent = 'Ошибка создания промокода';
+              promoCreateStatus.style.color = '#ef4444';
+            }
+          }
+        });
+      }
+
+      // Загружаем монеты, заблокированные скины и статус промокода при загрузке страницы
       loadCoins();
       loadLockedSkins();
+      loadPromoStatus();
+      initializeLayers();
+      if (isAdmin) {
+        loadPromoCodesList();
+        // Повторно инициализируем обработчики после загрузки страницы на случай, если элементы загрузились позже
+        setTimeout(() => {
+          const btn = document.getElementById('selectPromoSkinBtn');
+          if (btn && !btn.hasAttribute('data-listener-attached')) {
+            btn.setAttribute('data-listener-attached', 'true');
+            btn.addEventListener('click', function(e) {
+              e.preventDefault();
+              e.stopPropagation();
+              console.log('Кнопка выбора скина нажата (повторная инициализация)');
+              openPromoSkinSelectModal();
+            });
+            console.log('Обработчик добавлен к кнопке (повторная инициализация)');
+          }
+        }, 100);
+      }
       
     </script>
   </div>

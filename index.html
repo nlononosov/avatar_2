@@ -515,10 +515,10 @@
               <span>🚀</span>
               Войти через Twitch
             </button>
-            <a href="#how-it-works" class="btn btn-secondary">
+            <button class="btn btn-secondary" id="howItWorksBtn">
               <span>ℹ️</span>
               Как это работает
-            </a>
+            </button>
           </div>
         </div>
         
@@ -528,7 +528,7 @@
               <img class="layer body" alt="body" src="/parts/body/body_skin_1.png">
               <img class="layer face" alt="face" src="/parts/face/face_skin_1.png">
               <img class="layer clothes" alt="clothes" src="/parts/clothes/clothes_type_1.png">
-              <img class="layer others" alt="others" src="/parts/others/others_1.png">
+              <img class="layer others" alt="others" data-part-id="others_1">
             </div>
           </div>
         </div>
@@ -542,16 +542,140 @@
     </div>
   </div>
 
+  <!-- Modal: Как это работает -->
+  <div id="howItWorksModal" class="modal" style="display: none;">
+    <div class="modal-content" style="max-width: 800px; max-height: 90vh; overflow-y: auto; background: var(--bg-card); border-radius: 16px; padding: 0;">
+      <div class="modal-header" style="padding: 24px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center;">
+        <h2 style="margin: 0; font-size: 24px; color: var(--text-primary);">Как это работает</h2>
+        <span class="modal-close" id="howItWorksClose" style="font-size: 28px; cursor: pointer; color: var(--text-secondary); line-height: 1; transition: color 0.2s;">&times;</span>
+      </div>
+      <div class="modal-body" style="padding: 24px;">
+        <div style="margin-bottom: 30px;">
+          <h3 style="color: var(--primary); font-size: 20px; margin-bottom: 15px;">📖 О проекте</h3>
+          <p style="color: var(--text-secondary); line-height: 1.7; margin-bottom: 15px;">
+            <strong>Avatar System</strong> — это интерактивная система аватаров для стримеров, которая превращает ваших зрителей в анимированных персонажей на экране стрима.
+          </p>
+          <p style="color: var(--text-secondary); line-height: 1.7;">
+            Зрители могут создать уникальный аватар, выбирая различные части тела, лица, одежду и аксессуары. Аватары появляются на стриме при активности в чате, донатах и других событиях, создавая живое и интерактивное взаимодействие с аудиторией.
+          </p>
+        </div>
+
+        <div style="margin-bottom: 30px;">
+          <h3 style="color: var(--secondary); font-size: 20px; margin-bottom: 15px;">✨ Польза для стримера</h3>
+          <div style="display: grid; gap: 15px;">
+            <div style="padding: 15px; background: rgba(145, 70, 255, 0.1); border-radius: 10px; border-left: 4px solid var(--primary);">
+              <strong style="color: var(--text-primary); display: block; margin-bottom: 8px;">🎯 Увеличивает вовлеченность зрителей</strong>
+              <p style="color: var(--text-secondary); margin: 0; line-height: 1.6; font-size: 14px;">
+                Зрители активнее пишут в чат и делают донаты, чтобы увидеть свои аватары на экране. Это создает дополнительную мотивацию для взаимодействия с контентом.
+              </p>
+            </div>
+            
+            <div style="padding: 15px; background: rgba(251, 191, 36, 0.1); border-radius: 10px; border-left: 4px solid var(--secondary);">
+              <strong style="color: var(--text-primary); display: block; margin-bottom: 8px;">💰 Монетизация через монеты и скины</strong>
+              <p style="color: var(--text-secondary); margin: 0; line-height: 1.6; font-size: 14px;">
+                Зрители покупают монеты для кастомизации аватаров, открытия эксклюзивных скинов и комплектов. Это создает дополнительный источник дохода для стримера.
+              </p>
+            </div>
+            
+            <div style="padding: 15px; background: rgba(16, 185, 129, 0.1); border-radius: 10px; border-left: 4px solid var(--accent);">
+              <strong style="color: var(--text-primary); display: block; margin-bottom: 8px;">🎁 Система подарков и наград</strong>
+              <p style="color: var(--text-secondary); margin: 0; line-height: 1.6; font-size: 14px;">
+                Зрители получают подарки за активность, что поощряет их оставаться на стриме дольше и участвовать в чате.
+              </p>
+            </div>
+            
+            <div style="padding: 15px; background: rgba(145, 70, 255, 0.1); border-radius: 10px; border-left: 4px solid var(--primary);">
+              <strong style="color: var(--text-primary); display: block; margin-bottom: 8px;">🎬 Уникальный визуальный стиль стрима</strong>
+              <p style="color: var(--text-secondary); margin: 0; line-height: 1.6; font-size: 14px;">
+                Аватары придают стриму индивидуальность и выделяют его среди конкурентов. Это делает контент более запоминающимся и профессиональным.
+              </p>
+            </div>
+            
+            <div style="padding: 15px; background: rgba(251, 191, 36, 0.1); border-radius: 10px; border-left: 4px solid var(--secondary);">
+              <strong style="color: var(--text-primary); display: block; margin-bottom: 8px;">🔗 Интеграция с DonationAlerts</strong>
+              <p style="color: var(--text-secondary); margin: 0; line-height: 1.6; font-size: 14px;">
+                При донатах аватары появляются с праздничной анимацией, что делает момент доната более ярким и заметным для всей аудитории.
+              </p>
+            </div>
+            
+            <div style="padding: 15px; background: rgba(16, 185, 129, 0.1); border-radius: 10px; border-left: 4px solid var(--accent);">
+              <strong style="color: var(--text-primary); display: block; margin-bottom: 8px;">⚙️ Гибкие настройки</strong>
+              <p style="color: var(--text-secondary); margin: 0; line-height: 1.6; font-size: 14px;">
+                Вы можете настроить количество аватаров на экране, время их отображения, условия появления и многое другое. Полный контроль над системой.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div style="padding: 20px; background: rgba(145, 70, 255, 0.1); border-radius: 12px; border: 1px solid var(--primary);">
+          <h4 style="color: var(--primary); margin-top: 0; margin-bottom: 10px; font-size: 16px;">💡 Быстрый старт</h4>
+          <p style="color: var(--text-secondary); margin: 0; line-height: 1.7; font-size: 14px;">
+            Подключите OBS Browser Source с URL вашего overlay, и аватары начнут появляться автоматически при активности зрителей. Настройки доступны на странице "Мой чат" после авторизации.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <style>
+    .modal {
+      position: fixed;
+      z-index: 2000;
+      left: 0;
+      top: 0;
+      width: 100%;
+      height: 100%;
+      overflow: auto;
+      background-color: rgba(0, 0, 0, 0.7);
+      backdrop-filter: blur(5px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .modal-content {
+      animation: modalFadeIn 0.3s ease-out;
+    }
+
+    @keyframes modalFadeIn {
+      from {
+        opacity: 0;
+        transform: scale(0.9) translateY(-20px);
+      }
+      to {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+      }
+    }
+
+    .modal-close:hover {
+      color: var(--text-primary);
+    }
+
+    @media (max-width: 768px) {
+      .modal-content {
+        margin: 20px;
+        max-width: calc(100% - 40px) !important;
+      }
+    }
+  </style>
+
   <script>
     // Проверяем параметры ошибки в URL
     const urlParams = new URLSearchParams(window.location.search);
     const error = urlParams.get('error');
     const details = urlParams.get('details');
     
+    const TWITCH_CONFIG_ERROR_MESSAGE = '❌ Неверный или не установлен Client ID.\n\nВАЖНО: Проверьте следующие пункты:\n1. Откройте файл .env в корне проекта\n2. Найдите строку TWITCH_CLIENT_ID=\n3. Убедитесь, что значение:\n   - НЕ является "your_twitch_client_id" или другой заглушкой\n   - НЕ содержит лишних пробелов или кавычек\n   - Начинается с реального Client ID (обычно строка из ~30 символов)\n4. Получите реальный Client ID на https://dev.twitch.tv/console/apps\n5. Установите Redirect URI: http://localhost:3000/auth/twitch/callback\n6. Сохраните .env и перезапустите сервер\nЕсли используете Client Secret, также проверьте TWITCH_CLIENT_SECRET.';
+
     if (error) {
       let errorMessage = 'Произошла ошибка при авторизации.';
-      
+
       switch (error) {
+        case 'twitch_config_missing':
+        case 'twitch_invalid_client':
+          errorMessage = TWITCH_CONFIG_ERROR_MESSAGE;
+          break;
         case 'oauth_denied':
           errorMessage = '❌ Авторизация через DonationAlerts была отменена.';
           break;
@@ -575,6 +699,30 @@
           break;
         case 'oauth_failed':
           errorMessage = '❌ Ошибка авторизации через DonationAlerts.';
+          break;
+        case 'oauth_error':
+          errorMessage = '❌ Ошибка авторизации через Twitch. Попробуйте еще раз.';
+          break;
+        case 'token_exchange_failed':
+          errorMessage = '❌ Ошибка обмена токена авторизации. Попробуйте еще раз.';
+          break;
+        case 'user_fetch_failed':
+          errorMessage = '❌ Не удалось получить данные пользователя. Попробуйте еще раз.';
+          break;
+        case 'user_empty':
+          errorMessage = '❌ Данные пользователя пусты. Попробуйте еще раз.';
+          break;
+        case 'missing_code':
+          errorMessage = '❌ Отсутствует код авторизации. Попробуйте еще раз.';
+          break;
+        case 'internal_error':
+          errorMessage = '❌ Внутренняя ошибка сервера. Попробуйте еще раз.';
+          break;
+        case 'config_error':
+          errorMessage = '❌ Ошибка конфигурации сервера. Обратитесь к администратору.';
+          break;
+        case 'invalid_client':
+          errorMessage = '❌ Неверный или не установлен Client ID.\n\nВАЖНО: Проверьте следующие пункты:\n\n1. Откройте файл .env в корне проекта\n2. Найдите строку TWITCH_CLIENT_ID=\n3. Убедитесь, что значение:\n   - НЕ является "your_twitch_client_id" или другой заглушкой\n   - НЕ содержит лишних пробелов или кавычек\n   - Начинается с реального Client ID (обычно это строка из 30 символов)\n\n4. Получите реальный Client ID:\n   - Зайдите на https://dev.twitch.tv/console/apps\n   - Создайте приложение или используйте существующее\n   - Скопируйте Client ID\n\n5. Установите Redirect URI в настройках приложения:\n   ' + window.location.origin + '/auth/twitch/callback\n\n6. Сохраните .env файл и ПЕРЕЗАПУСТИТЕ сервер!\n\nЕсли используете Client Secret, также проверьте TWITCH_CLIENT_SECRET';
           break;
       }
       
@@ -613,6 +761,45 @@
       }
     });
 
+    // Проверка наличия файла слоя
+    async function checkPartExists(layer, partId) {
+      if (!layer || !partId) {
+        return false;
+      }
+      try {
+        const url = '/api/avatar/check-part?layer=' + encodeURIComponent(layer) + '&partId=' + encodeURIComponent(partId);
+        const response = await fetch(url);
+        const data = await response.json();
+        return data.success && data.data.exists;
+      } catch (error) {
+        console.error('Error checking part exists:', error);
+        return false;
+      }
+    }
+
+    // Инициализация слоев - проверка наличия файлов
+    async function initializeAvatarLayers() {
+      const othersLayer = document.querySelector('#avatarDemo .layer.others');
+      if (!othersLayer) return;
+
+      const partId = othersLayer.dataset.partId;
+      if (!partId) {
+        othersLayer.style.display = 'none';
+        return;
+      }
+
+      // Проверяем наличие файла
+      const exists = await checkPartExists('others', partId);
+      if (!exists) {
+        // Если файла нет, скрываем слой
+        othersLayer.style.display = 'none';
+        othersLayer.removeAttribute('src');
+      } else {
+        // Если файл есть, устанавливаем src
+        othersLayer.src = '/parts/others/' + partId + '.png';
+      }
+    }
+
     // Анимация аватара
     function animateAvatar() {
       const avatar = document.getElementById('avatarDemo');
@@ -630,6 +817,12 @@
         }, 1000);
       }, Math.random() * 2000 + 3000);
     }
+    
+    // Инициализация при загрузке страницы
+    document.addEventListener('DOMContentLoaded', () => {
+      initializeAvatarLayers();
+      animateAvatar();
+    });
     
     // CSS анимации для аватара
     const style = document.createElement('style');
@@ -652,12 +845,12 @@
     document.getElementById('loginBtn').onclick = async () => {
       const btn = document.getElementById('loginBtn');
       const originalText = btn.innerHTML;
-      
+
       try {
         // Показываем состояние загрузки
         btn.innerHTML = '<span>⏳</span> Подключение...';
         btn.disabled = true;
-        
+
         const st = await fetch('/auth/status', { credentials: 'same-origin' });
         if (st.ok) {
           const j = await st.json();
@@ -668,7 +861,27 @@
         }
 
         const r = await fetch('/auth/twitch/init', { credentials: 'same-origin' });
-        if (!r.ok) throw new Error('init failed');
+        if (!r.ok) {
+          let payload = null;
+          try {
+            payload = await r.json();
+          } catch (_) {}
+
+          if (payload && payload.code === 'twitch_config_missing') {
+            showError(payload.message || TWITCH_CONFIG_ERROR_MESSAGE);
+            btn.innerHTML = originalText;
+            btn.disabled = false;
+            return;
+          }
+
+          const err = new Error('init failed');
+          if (payload) {
+            err.userMessage = payload.message;
+            err.code = payload.code;
+          }
+          throw err;
+        }
+
         const { authorizeUrl } = await r.json();
         if (!authorizeUrl) throw new Error('no authorize url');
 
@@ -681,13 +894,18 @@
         // Восстанавливаем кнопку
         btn.innerHTML = originalText;
         btn.disabled = false;
-        
+
+        if (e && e.code === 'twitch_config_missing') {
+          showError(e.userMessage || TWITCH_CONFIG_ERROR_MESSAGE);
+          return;
+        }
+
         // Показываем ошибку
-        showError('❌ Ошибка подключения. Попробуйте еще раз.');
-        
+        showError(e && e.userMessage ? e.userMessage : '❌ Ошибка подключения. Попробуйте еще раз.');
+
         // Фолбэк
         setTimeout(() => {
-        window.location = '/auth/twitch';
+          window.location = '/auth/twitch';
         }, 2000);
       }
     };
@@ -696,6 +914,35 @@
     document.addEventListener('DOMContentLoaded', () => {
       animateAvatar();
     });
+
+    // Модальное окно "Как это работает"
+    const howItWorksBtn = document.getElementById('howItWorksBtn');
+    const howItWorksModal = document.getElementById('howItWorksModal');
+    const howItWorksClose = document.getElementById('howItWorksClose');
+
+    if (howItWorksBtn) {
+      howItWorksBtn.addEventListener('click', () => {
+        if (howItWorksModal) {
+          howItWorksModal.style.display = 'flex';
+        }
+      });
+    }
+
+    if (howItWorksClose) {
+      howItWorksClose.addEventListener('click', () => {
+        if (howItWorksModal) {
+          howItWorksModal.style.display = 'none';
+        }
+      });
+    }
+
+    if (howItWorksModal) {
+      howItWorksModal.addEventListener('click', (event) => {
+        if (event.target === howItWorksModal) {
+          howItWorksModal.style.display = 'none';
+        }
+      });
+    }
 
   </script>
 </body>

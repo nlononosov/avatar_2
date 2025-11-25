@@ -440,7 +440,7 @@ function registerMyChatRoute(app) {
       return res.status(401).json({ error: 'Unauthorized' });
     }
 
-    const { minParticipants, maxParticipants, registrationTime } = req.body;
+    const { minParticipants, maxParticipants, registrationTime, maxAvatars } = req.body;
     
     if (minParticipants === undefined || maxParticipants === undefined || registrationTime === undefined) {
       return res.status(400).json({ error: 'Missing required parameters' });
@@ -458,14 +458,18 @@ function registerMyChatRoute(app) {
       return res.status(400).json({ error: 'registrationTime must be between 5 and 60 seconds' });
     }
 
+    if (maxAvatars !== undefined && (maxAvatars < 1 || maxAvatars > 100)) {
+      return res.status(400).json({ error: 'maxAvatars must be between 1 and 100' });
+    }
+
     try {
       // Сохраняем настройки игр в БД
-      setGameSettings(streamerId, { minParticipants, maxParticipants, registrationTime });
+      setGameSettings(streamerId, { minParticipants, maxParticipants, registrationTime, maxAvatars });
       
       res.json({ 
         success: true, 
         message: 'Настройки игр сохранены',
-        data: { minParticipants, maxParticipants, registrationTime }
+        data: { minParticipants, maxParticipants, registrationTime, maxAvatars: maxAvatars || 20 }
       });
     } catch (error) {
       console.error('Error saving game settings:', error);
@@ -703,7 +707,7 @@ function registerMyChatRoute(app) {
           <img class="layer body"    alt="body"    src="/parts/body/${streamerAvatar?.body_skin || 'body_skin_1'}.png">
           <img class="layer face"    alt="face"    src="/parts/face/${streamerAvatar?.face_skin || 'face_skin_1'}.png">
           <img class="layer clothes" alt="clothes" src="/parts/clothes/${streamerAvatar?.clothes_type || 'clothes_type_1'}.png">
-          <img class="layer others"  alt="others"  src="/parts/others/${streamerAvatar?.others_type || 'others_1'}.png">
+          ${streamerAvatar?.others_type ? '<img class="layer others" alt="others" src="/parts/others/' + streamerAvatar.others_type + '.png">' : ''}
         </div>
       </div>
       <div>
@@ -741,6 +745,13 @@ function registerMyChatRoute(app) {
             <input type="number" id="avatarTimeoutSeconds" min="5" max="3600" value="300">
             <small style="color: #94a3b8; font-size: 11px; margin-top: 4px; display: block;">
               Аватары будут удаляться со стрима через указанное время неактивности (5 сек - 1 час)
+            </small>
+          </div>
+          <div class="setting-group">
+            <label for="maxAvatars">Максимум аватаров на экране:</label>
+            <input type="number" id="maxAvatars" min="1" max="100" value="20">
+            <small style="color: #94a3b8; font-size: 11px; margin-top: 4px; display: block;">
+              При превышении лимита случайный аватар будет удален при появлении нового (например, при донате)
             </small>
           </div>
         </div>
@@ -874,7 +885,7 @@ function registerMyChatRoute(app) {
               <img class="layer body"    alt="body"    src="/parts/body/\${user.body_skin || 'body_skin_1'}.png">
               <img class="layer face"    alt="face"    src="/parts/face/\${user.face_skin || 'face_skin_1'}.png">
               <img class="layer clothes" alt="clothes" src="/parts/clothes/\${user.clothes_type || 'clothes_type_1'}.png">
-              <img class="layer others"  alt="others"  src="/parts/others/\${user.others_type || 'others_1'}.png">
+              \${user.others_type ? '<img class="layer others" alt="others" src="/parts/others/' + user.others_type + '.png">' : ''}
             </div>
           </div>
           <div class="user-info">
@@ -1038,7 +1049,7 @@ function registerMyChatRoute(app) {
                 <img class="layer body"    alt="body"    src="/parts/body/\${avatar.body_skin || 'body_skin_1'}.png">
                 <img class="layer face"    alt="face"    src="/parts/face/\${avatar.face_skin || 'face_skin_1'}.png">
                 <img class="layer clothes" alt="clothes" src="/parts/clothes/\${avatar.clothes_type || 'clothes_type_1'}.png">
-                <img class="layer others"  alt="others"  src="/parts/others/\${avatar.others_type || 'others_1'}.png">
+                \${avatar.others_type ? '<img class="layer others" alt="others" src="/parts/others/' + avatar.others_type + '.png">' : ''}
               </div>
               <div class="preview-info">
                 <div class="preview-name">\${avatar.display_name || 'Без имени'}</div>
@@ -1192,6 +1203,7 @@ function registerMyChatRoute(app) {
         
         // Получаем настройки аватаров
         const avatarTimeoutSeconds = parseInt(document.getElementById('avatarTimeoutSeconds').value);
+        const maxAvatars = parseInt(document.getElementById('maxAvatars').value);
         
         // Валидация настроек игр
         if (minParticipants < 1 || minParticipants > 50) {
@@ -1214,6 +1226,11 @@ function registerMyChatRoute(app) {
           alert('Время удаления аватаров должно быть от 5 секунд до 1 часа');
           return;
         }
+        
+        if (maxAvatars < 1 || maxAvatars > 100) {
+          alert('Максимум аватаров должен быть от 1 до 100');
+          return;
+        }
 
         // Сохраняем настройки игр
         const gameResponse = await fetch('/api/streamer/game-settings', {
@@ -1224,7 +1241,8 @@ function registerMyChatRoute(app) {
           body: JSON.stringify({
             minParticipants,
             maxParticipants,
-            registrationTime
+            registrationTime,
+            maxAvatars
           })
         });
 
@@ -1292,6 +1310,7 @@ function registerMyChatRoute(app) {
           document.getElementById('minParticipants').value = gameData.data.minParticipants;
           document.getElementById('maxParticipants').value = gameData.data.maxParticipants;
           document.getElementById('registrationTime').value = gameData.data.registrationTime;
+          document.getElementById('maxAvatars').value = gameData.data.maxAvatars || 20;
         }
       } catch (error) {
         console.error('Error loading settings:', error);

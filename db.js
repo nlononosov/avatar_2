@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS streamer_game_settings (
   min_participants INTEGER NOT NULL DEFAULT 1,
   max_participants INTEGER NOT NULL DEFAULT 10,
   registration_time INTEGER NOT NULL DEFAULT 10,
+  max_avatars INTEGER NOT NULL DEFAULT 20,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
@@ -83,6 +84,9 @@ CREATE TABLE IF NOT EXISTS gifts (
   if (!cols.has('da_username')) addColumn('da_username', 'TEXT');
   if (!cols.has('da_user_id')) addColumn('da_user_id', 'TEXT');
   if (!cols.has('avatar_timeout_seconds')) addColumn('avatar_timeout_seconds', 'INTEGER NOT NULL DEFAULT 300');
+  if (!cols.has('promo_code')) addColumn('promo_code', 'TEXT');
+  if (!cols.has('promo_assigned_at')) addColumn('promo_assigned_at', 'INTEGER');
+  if (!cols.has('promo_code')) addColumn('promo_code', 'TEXT');
 
   // Убедимся в уникальности twitch_user_id (на старых БД индекса мог не быть)
   const idx = db.prepare(`PRAGMA index_list('users')`).all();
@@ -92,6 +96,76 @@ CREATE TABLE IF NOT EXISTS gifts (
     // Попробуем создать уникальный индекс (если в таблице уже есть дубль — упадёт).
     // Если боитесь падения, сначала вручную почистите дубликаты.
     db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS users_twitch_user_id_unique ON users(twitch_user_id)`);
+  }
+})();
+
+// Миграция: добавить поле max_avatars в таблицу настроек игр
+(function migrateGameSettingsTable() {
+  try {
+    const cols = db.prepare(`PRAGMA table_info('streamer_game_settings')`).all()
+      .reduce((acc, c) => (acc.add(c.name), acc), new Set());
+    if (!cols.has('max_avatars')) {
+      db.exec(`ALTER TABLE streamer_game_settings ADD COLUMN max_avatars INTEGER NOT NULL DEFAULT 20`);
+      console.log('[DB] Added max_avatars column to streamer_game_settings table');
+    }
+  } catch (error) {
+    console.error('[DB] Error migrating streamer_game_settings table:', error);
+  }
+})();
+
+// Таблица промокодов
+db.exec(`
+CREATE TABLE IF NOT EXISTS promo_codes (
+  code TEXT PRIMARY KEY,
+  description TEXT,
+  discount_percent INTEGER NOT NULL DEFAULT 10,
+  skin_type TEXT NOT NULL,
+  skin_id TEXT NOT NULL,
+  created_by TEXT,
+  usage_count INTEGER NOT NULL DEFAULT 0,
+  coins_purchased_total INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+`);
+
+// Миграция: добавить поле max_avatars в таблицу streamer_game_settings
+(function migrateGameSettingsTable() {
+  try {
+    const cols = db.prepare(`PRAGMA table_info('streamer_game_settings')`).all()
+      .reduce((acc, c) => (acc.add(c.name), acc), new Set());
+    
+    if (!cols.has('max_avatars')) {
+      db.exec(`ALTER TABLE streamer_game_settings ADD COLUMN max_avatars INTEGER NOT NULL DEFAULT 20`);
+      console.log('[DB] Added max_avatars column to streamer_game_settings table');
+    }
+  } catch (error) {
+    console.error('[DB] Error migrating streamer_game_settings table:', error);
+  }
+})();
+
+// Миграция: добавить новые поля в таблицу промокодов
+(function migratePromoCodesTable() {
+  try {
+    const cols = db.prepare(`PRAGMA table_info('promo_codes')`).all()
+      .reduce((acc, c) => (acc.add(c.name), acc), new Set());
+
+    if (!cols.has('description')) {
+      db.exec(`ALTER TABLE promo_codes ADD COLUMN description TEXT`);
+      console.log('[DB] Added description column to promo_codes table');
+    }
+
+    if (!cols.has('created_by')) {
+      db.exec(`ALTER TABLE promo_codes ADD COLUMN created_by TEXT`);
+      console.log('[DB] Added created_by column to promo_codes table');
+    }
+
+    if (!cols.has('coins_purchased_total')) {
+      db.exec(`ALTER TABLE promo_codes ADD COLUMN coins_purchased_total INTEGER NOT NULL DEFAULT 0`);
+      console.log('[DB] Added coins_purchased_total column to promo_codes table');
+    }
+  } catch (error) {
+    console.error('[DB] Error migrating promo_codes table:', error);
   }
 })();
 
@@ -122,13 +196,66 @@ CREATE TABLE IF NOT EXISTS user_avatars (
   twitch_user_id TEXT PRIMARY KEY,
   body_skin TEXT NOT NULL DEFAULT 'body_skin_1',
   face_skin TEXT NOT NULL DEFAULT 'face_skin_1', 
-  clothes_type TEXT NOT NULL DEFAULT 'clothes_type_1',
-  others_type TEXT NOT NULL DEFAULT 'others_1',
+  clothes_type TEXT DEFAULT NULL,
+  others_type TEXT DEFAULT NULL,
   created_at INTEGER NOT NULL DEFAULT (strftime('%s','now')),
   updated_at INTEGER NOT NULL DEFAULT (strftime('%s','now')),
   FOREIGN KEY(twitch_user_id) REFERENCES users(twitch_user_id) ON DELETE CASCADE
 );
 `);
+
+// Миграция: разрешаем NULL для clothes_type и others_type
+try {
+  // Проверяем структуру таблицы
+  const tableInfo = db.prepare("PRAGMA table_info(user_avatars)").all();
+  const clothesColumn = tableInfo.find(col => col.name === 'clothes_type');
+  
+  // Если колонка существует и имеет NOT NULL, пересоздаем таблицу
+  if (clothesColumn && clothesColumn.notnull === 1) {
+    console.log('[DB] Starting migration to allow NULL for clothes_type and others_type...');
+    
+    // Создаем временную таблицу с правильной схемой
+    db.exec(`
+      CREATE TABLE user_avatars_new (
+        twitch_user_id TEXT PRIMARY KEY,
+        body_skin TEXT NOT NULL DEFAULT 'body_skin_1',
+        face_skin TEXT NOT NULL DEFAULT 'face_skin_1', 
+        clothes_type TEXT DEFAULT NULL,
+        others_type TEXT DEFAULT NULL,
+        created_at INTEGER NOT NULL DEFAULT (strftime('%s','now')),
+        updated_at INTEGER NOT NULL DEFAULT (strftime('%s','now')),
+        FOREIGN KEY(twitch_user_id) REFERENCES users(twitch_user_id) ON DELETE CASCADE
+      );
+    `);
+    
+    // Копируем данные, преобразуя пустые строки в NULL
+    db.exec(`
+      INSERT INTO user_avatars_new 
+      SELECT 
+        twitch_user_id,
+        body_skin,
+        face_skin,
+        CASE WHEN clothes_type = '' OR clothes_type IS NULL THEN NULL ELSE clothes_type END,
+        CASE WHEN others_type = '' OR others_type IS NULL THEN NULL ELSE others_type END,
+        created_at,
+        updated_at
+      FROM user_avatars;
+    `);
+    
+    // Удаляем старую таблицу и переименовываем новую
+    db.exec(`DROP TABLE user_avatars;`);
+    db.exec(`ALTER TABLE user_avatars_new RENAME TO user_avatars;`);
+    
+    console.log('[DB] Successfully migrated user_avatars table to allow NULL for clothes_type and others_type');
+  } else {
+    console.log('[DB] user_avatars table already allows NULL for clothes_type and others_type');
+  }
+} catch (error) {
+  // Если миграция уже выполнена или произошла ошибка, просто продолжаем
+  if (error.message && !error.message.includes('no such table')) {
+    console.error('[DB] Migration error:', error.message);
+  }
+}
 
 // 4) Таблица заблокированных скинов
 db.exec(`
@@ -255,30 +382,18 @@ db.exec(`CREATE INDEX IF NOT EXISTS idx_donations_processed_lookup ON donations_
 
 // Функция для определения цены по умолчанию для скина
 function getDefaultPriceForSkin(skinType, skinId) {
-  // Скины с номером 1 всегда бесплатные
-  if (skinId.includes('_1') || skinId.endsWith('_1')) {
+  const match = typeof skinId === 'string' ? skinId.match(/(\d+)$/) : null;
+  const skinNumber = match ? parseInt(match[1], 10) : null;
+
+  if (skinNumber === 1) {
     return 0;
   }
-  
-  // Определяем цену в зависимости от типа и номера скина
-  const basePrices = {
-    'body': 200,
-    'face': 100,
-    'clothes': 150,
-    'others': 120
-  };
-  
-  const basePrice = basePrices[skinType] || 100;
-  
-  // Извлекаем номер скина для увеличения цены
-  const match = skinId.match(/_(\d+)$/);
-  if (match) {
-    const skinNumber = parseInt(match[1]);
-    return basePrice + (skinNumber - 2) * 50; // Увеличиваем цену на 50 монет за каждый номер
-  }
-  
-  return basePrice;
+
+  return 10;
 }
+
+// Функция normalizeSkinPrices удалена, чтобы не перезаписывать пользовательские цены при запуске сервера
+// Цены теперь сохраняются в БД и не сбрасываются автоматически
 
 // 7) Очистка старых подарков для корректной работы новой системы
 (function clearOldGifts() {
@@ -590,7 +705,7 @@ function revokeSkinsFromUser(twitchUserId, items) {
   }
 }
 
-function purchaseSkinsBundle(twitchUserId, items) {
+function purchaseSkinsBundle(twitchUserId, items, discountPercent = 0) {
   try {
     const uniqueItems = Array.from(new Map(items.map(i => [`${i.skinType}_${i.skinId}`, i])).values());
     const purchasable = uniqueItems.filter(i => {
@@ -599,7 +714,12 @@ function purchaseSkinsBundle(twitchUserId, items) {
       return !isSkinPurchased(twitchUserId, i.skinType, i.skinId);
     });
 
-    const totalPrice = purchasable.reduce((sum, i) => sum + (getSkinPrice(i.skinType, i.skinId) || 0), 0);
+    const discountMultiplier = discountPercent > 0 ? Math.max(0, (100 - discountPercent) / 100) : 1;
+    const totalPrice = purchasable.reduce((sum, i) => {
+      const basePrice = getSkinPrice(i.skinType, i.skinId) || 0;
+      const finalPrice = discountPercent > 0 ? Math.ceil(basePrice * discountMultiplier) : basePrice;
+      return sum + finalPrice;
+    }, 0);
     const currentCoins = getUserCoins(twitchUserId);
 
     if (purchasable.length === 0 || totalPrice === 0) {
@@ -624,7 +744,212 @@ function purchaseSkinsBundle(twitchUserId, items) {
   } catch (error) {
     db.exec('ROLLBACK');
     console.error('Error purchasing skins bundle:', error);
-    return { success: false, error: 'Ошибка при покупке пресета' };
+    return { success: false, error: 'Ошибка при покупке набора' };
+  }
+}
+
+function normalizePromoCode(code) {
+  return (code || '').trim().toUpperCase();
+}
+
+function createPromoCode({ code, description, skinType, skinId, createdBy, discountPercent = 10 }) {
+  const normalizedCode = normalizePromoCode(code);
+  if (!normalizedCode) {
+    return { success: false, error: 'Некорректный промокод' };
+  }
+
+  try {
+    const now = Date.now();
+    db.prepare(`
+      INSERT INTO promo_codes (code, description, discount_percent, skin_type, skin_id, created_by, usage_count, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)
+    `).run(
+      normalizedCode,
+      description || null,
+      discountPercent,
+      skinType,
+      skinId,
+      createdBy || null,
+      now,
+      now
+    );
+
+    return { success: true, code: normalizedCode };
+  } catch (error) {
+    console.error('Error creating promo code:', error);
+    if (error && error.message && error.message.includes('UNIQUE')) {
+      return { success: false, error: 'Промокод уже существует' };
+    }
+    return { success: false, error: 'Не удалось создать промокод' };
+  }
+}
+
+function getPromoCodes() {
+  try {
+    return db.prepare(`
+      SELECT pc.code, pc.description, pc.discount_percent, pc.skin_type, pc.skin_id, pc.created_by, pc.created_at, pc.updated_at, pc.usage_count,
+        (SELECT COUNT(*) FROM users WHERE promo_code = pc.code) AS assigned_users
+      FROM promo_codes pc
+      ORDER BY pc.created_at DESC
+    `).all();
+  } catch (error) {
+    console.error('Error getting promo codes:', error);
+    return [];
+  }
+}
+
+function getPromoCode(code) {
+  const normalizedCode = normalizePromoCode(code);
+  if (!normalizedCode) return null;
+  try {
+    return db.prepare('SELECT * FROM promo_codes WHERE code = ?').get(normalizedCode);
+  } catch (error) {
+    console.error('Error getting promo code:', error);
+    return null;
+  }
+}
+
+function assignPromoCodeToUser(twitchUserId, code) {
+  const normalizedCode = normalizePromoCode(code);
+  if (!normalizedCode) {
+    return { success: false, error: 'Некорректный промокод' };
+  }
+
+  try {
+    const promo = getPromoCode(normalizedCode);
+    if (!promo) {
+      return { success: false, error: 'Промокод не найден' };
+    }
+
+    const user = db.prepare('SELECT promo_code FROM users WHERE twitch_user_id = ?').get(twitchUserId);
+    if (!user) {
+      return { success: false, error: 'Пользователь не найден' };
+    }
+    if (user.promo_code) {
+      return { success: false, error: 'Промокод уже активирован' };
+    }
+
+    const now = Math.floor(Date.now() / 1000);
+    const stmt = db.prepare(`
+      UPDATE users
+      SET promo_code = ?, promo_assigned_at = ?, updated_at = ?
+      WHERE twitch_user_id = ? AND (promo_code IS NULL OR promo_code = '')
+    `);
+    const result = stmt.run(normalizedCode, now, now, twitchUserId);
+
+    if (!result.changes) {
+      return { success: false, error: 'Промокод уже активирован' };
+    }
+
+    return { success: true };
+  } catch (error) {
+    console.error('Error assigning promo code to user:', error);
+    return { success: false, error: 'Не удалось применить промокод' };
+  }
+}
+
+function getUserPromo(twitchUserId) {
+  try {
+    const promo = db.prepare(`
+      SELECT u.promo_code, u.promo_assigned_at, pc.description, pc.skin_type, pc.skin_id, pc.discount_percent
+      FROM users u
+      LEFT JOIN promo_codes pc ON pc.code = u.promo_code
+      WHERE u.twitch_user_id = ?
+    `).get(twitchUserId);
+
+    if (!promo || !promo.promo_code) {
+      return null;
+    }
+
+    return {
+      code: promo.promo_code,
+      assignedAt: promo.promo_assigned_at,
+      description: promo.description,
+      skinType: promo.skin_type,
+      skinId: promo.skin_id,
+      discountPercent: promo.discount_percent || 0
+    };
+  } catch (error) {
+    console.error('Error getting user promo:', error);
+    return null;
+  }
+}
+
+function incrementPromoUsage(code) {
+  const normalizedCode = normalizePromoCode(code);
+  if (!normalizedCode) {
+    return { success: false, error: 'Некорректный промокод' };
+  }
+
+  try {
+    db.prepare(`
+      UPDATE promo_codes
+      SET usage_count = usage_count + 1, updated_at = ?
+      WHERE code = ?
+    `).run(Date.now(), normalizedCode);
+    return { success: true };
+  } catch (error) {
+    console.error('Error incrementing promo usage:', error);
+    return { success: false, error: 'Не удалось обновить статистику' };
+  }
+}
+
+function addPromoCoins(code, amount) {
+  const normalizedCode = normalizePromoCode(code);
+  if (!normalizedCode || !amount || amount <= 0) {
+    return { success: false, error: 'Некорректные данные для учета монет' };
+  }
+
+  try {
+    db.prepare(`
+      UPDATE promo_codes
+      SET coins_purchased_total = coins_purchased_total + ?,
+          updated_at = ?
+      WHERE code = ?
+    `).run(amount, Date.now(), normalizedCode);
+    return { success: true };
+  } catch (error) {
+    console.error('Error updating promo coins:', error);
+    return { success: false, error: 'Не удалось обновить статистику монет' };
+  }
+}
+
+function deletePromoCode(code) {
+  const normalizedCode = normalizePromoCode(code);
+  if (!normalizedCode) {
+    return { success: false, error: 'Некорректный промокод' };
+  }
+
+  try {
+    db.exec('BEGIN');
+    const now = Math.floor(Date.now() / 1000);
+    const cleared = db.prepare(`
+      UPDATE users
+      SET promo_code = NULL,
+          promo_assigned_at = NULL,
+          updated_at = ?
+      WHERE promo_code = ?
+    `).run(now, normalizedCode);
+
+    const deleted = db.prepare(`
+      DELETE FROM promo_codes
+      WHERE code = ?
+    `).run(normalizedCode);
+
+    if (!deleted.changes) {
+      db.exec('ROLLBACK');
+      return { success: false, error: 'Промокод не найден' };
+    }
+
+    db.exec('COMMIT');
+    return {
+      success: true,
+      clearedUsers: cleared.changes || 0
+    };
+  } catch (error) {
+    db.exec('ROLLBACK');
+    console.error('Error deleting promo code:', error);
+    return { success: false, error: 'Не удалось удалить промокод' };
   }
 }
 
@@ -670,21 +995,23 @@ function getAllSkinsWithPrices() {
 function updateSkinPrice(skinType, skinId, price, isLocked = true) {
   try {
     // Проверяем, существует ли запись
-    const existing = db.prepare('SELECT id FROM locked_skins WHERE skin_type = ? AND skin_id = ?').get(skinType, skinId);
+    const existing = db.prepare('SELECT id, price, is_locked FROM locked_skins WHERE skin_type = ? AND skin_id = ?').get(skinType, skinId);
     
     if (existing) {
-      // Обновляем существующую запись
+      // Обновляем существующую запись - сохраняем пользовательские цены
       const stmt = db.prepare('UPDATE locked_skins SET price = ?, is_locked = ? WHERE skin_type = ? AND skin_id = ?');
-      stmt.run(price, isLocked ? 1 : 0, skinType, skinId);
+      const result = stmt.run(price, isLocked ? 1 : 0, skinType, skinId);
+      console.log(`[db] Updated skin price: ${skinType}/${skinId} -> price=${price}, isLocked=${isLocked}`);
+      return { success: true };
     } else {
       // Создаем новую запись
       const stmt = db.prepare('INSERT INTO locked_skins (skin_type, skin_id, price, is_locked) VALUES (?, ?, ?, ?)');
       stmt.run(skinType, skinId, price, isLocked ? 1 : 0);
+      console.log(`[db] Created new skin: ${skinType}/${skinId} -> price=${price}, isLocked=${isLocked}`);
+      return { success: true };
     }
-    
-    return { success: true };
   } catch (error) {
-    console.error('Error updating skin price:', error);
+    console.error('[db] Error updating skin price:', error);
     return { success: false, error: 'Failed to update skin price' };
   }
 }
@@ -875,6 +1202,19 @@ function getAvailableAvatarParts() {
   return availableParts;
 }
 
+// Проверка наличия файла слоя для конкретного скина
+function checkPartExists(layer, partId) {
+  if (!layer || !partId) {
+    return false;
+  }
+  
+  const partsDir = path.join(__dirname, 'parts');
+  const layerDir = path.join(partsDir, layer);
+  const filePath = path.join(layerDir, `${partId}.png`);
+  
+  return fs.existsSync(filePath);
+}
+
 function getAvailableGifts() {
   const partsDir = path.join(__dirname, 'parts');
   const giftTypes = ['gift_common', 'gift_uncommon', 'gift_rare'];
@@ -1045,12 +1385,13 @@ function setGameSettings(streamerId, settings) {
       // Обновляем существующую запись
       db.prepare(`
         UPDATE streamer_game_settings 
-        SET min_participants = ?, max_participants = ?, registration_time = ?, updated_at = ?
+        SET min_participants = ?, max_participants = ?, registration_time = ?, max_avatars = ?, updated_at = ?
         WHERE streamer_id = ?
       `).run(
         settings.minParticipants,
         settings.maxParticipants,
         settings.registrationTime,
+        settings.maxAvatars !== undefined ? settings.maxAvatars : 20,
         now,
         streamerId
       );
@@ -1058,13 +1399,14 @@ function setGameSettings(streamerId, settings) {
       // Создаем новую запись
       db.prepare(`
         INSERT INTO streamer_game_settings 
-        (streamer_id, min_participants, max_participants, registration_time, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?)
+        (streamer_id, min_participants, max_participants, registration_time, max_avatars, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
       `).run(
         streamerId,
         settings.minParticipants,
         settings.maxParticipants,
         settings.registrationTime,
+        settings.maxAvatars !== undefined ? settings.maxAvatars : 20,
         now,
         now
       );
@@ -1080,7 +1422,7 @@ function setGameSettings(streamerId, settings) {
 function getGameSettings(streamerId) {
   try {
     const settings = db.prepare(`
-      SELECT min_participants, max_participants, registration_time 
+      SELECT min_participants, max_participants, registration_time, max_avatars 
       FROM streamer_game_settings 
       WHERE streamer_id = ?
     `).get(streamerId);
@@ -1089,14 +1431,16 @@ function getGameSettings(streamerId) {
       return {
         minParticipants: settings.min_participants,
         maxParticipants: settings.max_participants,
-        registrationTime: settings.registration_time
+        registrationTime: settings.registration_time,
+        maxAvatars: settings.max_avatars || 20
       };
     } else {
       // Возвращаем значения по умолчанию
       return {
         minParticipants: 1,
         maxParticipants: 10,
-        registrationTime: 10
+        registrationTime: 10,
+        maxAvatars: 20
       };
     }
   } catch (error) {
@@ -1104,7 +1448,8 @@ function getGameSettings(streamerId) {
     return {
       minParticipants: 1,
       maxParticipants: 10,
-      registrationTime: 10
+      registrationTime: 10,
+      maxAvatars: 20
     };
   }
 }
@@ -1200,6 +1545,7 @@ module.exports = {
   getRandomGift,
   getAvailableAvatarParts,
   getAvailableGifts,
+  checkPartExists,
   updateAvatarPart,
   addUserToStreamer,
   getStreamerUsers,
@@ -1238,6 +1584,14 @@ module.exports = {
   getAvatarTimeoutSeconds,
   setGameSettings,
   getGameSettings,
+  createPromoCode,
+  getPromoCodes,
+  getPromoCode,
+  assignPromoCodeToUser,
+  getUserPromo,
+  incrementPromoUsage,
+  addPromoCoins,
+  deletePromoCode,
   getGiftInfo,
   getAllGifts,
   updateGiftInfo,

@@ -1,16 +1,16 @@
 const { getUserByTwitchId, getAvatarByTwitchId } = require('../db');
 
 function registerSuccessRoute(app) {
-  app.get('/success', (req, res) => {
+  app.get('/success', async (req, res) => {
     const uid = req.cookies.uid;
     let profile = null;
-    if (uid) profile = getUserByTwitchId(String(uid));
+    if (uid) profile = await getUserByTwitchId(String(uid));
 
     const name = profile?.display_name || profile?.login || '';
     const avatar = profile?.profile_image_url || '';
     
     // Get user's avatar data
-    const avatarData = uid ? getAvatarByTwitchId(String(uid)) : null;
+    const avatarData = uid ? await getAvatarByTwitchId(String(uid)) : null;
     const login = profile?.login || '';
 
     res.status(200).send(`
@@ -522,7 +522,7 @@ function registerSuccessRoute(app) {
             <img class="layer body" alt="body" src="/parts/body/${avatarData?.body_skin || 'body_skin_1'}.png">
             <img class="layer face" alt="face" src="/parts/face/${avatarData?.face_skin || 'face_skin_1'}.png">
             <img class="layer clothes" alt="clothes" src="/parts/clothes/${avatarData?.clothes_type || 'clothes_type_1'}.png">
-            <img class="layer others" alt="others" src="/parts/others/${avatarData?.others_type || 'others_1'}.png">
+            <img class="layer others" alt="others" data-part-id="${avatarData?.others_type || ''}" ${avatarData?.others_type ? `src="/parts/others/${avatarData.others_type}.png"` : ''}>
           </div>
         </div>
       </div>
@@ -754,7 +754,7 @@ function registerSuccessRoute(app) {
         const response = await fetch('/bot/status');
         if (response.ok) {
           const data = await response.json();
-          botStatus = data;
+          botStatus = data.current || data;
           updateBotStatusDisplay();
         }
       } catch (error) {
@@ -766,9 +766,10 @@ function registerSuccessRoute(app) {
     function updateBotStatusDisplay() {
       const statusEl = document.getElementById('botStatus');
       const btn = document.getElementById('toggleBotBtn');
+      const channelInfo = botStatus.channel ? ' (#' + botStatus.channel + ')' : '';
       if (botStatus.running) {
         statusEl.className = 'status-indicator status-online';
-        statusEl.innerHTML = '<span>●</span><span>Бот активен</span>';
+        statusEl.innerHTML = '<span>●</span><span>Бот активен' + channelInfo + '</span>';
         if (btn) {
           btn.className = 'btn btn-danger';
           btn.innerHTML = '<span>⏹️</span> Отключить бота';
@@ -831,8 +832,7 @@ function registerSuccessRoute(app) {
           const text = await response.text();
           if (response.ok) {
             showNotification('✅ ' + text, 'success');
-            botStatus.running = false;
-            updateBotStatusDisplay();
+            await loadBotStatus();
           } else {
             showNotification('❌ ' + text, 'error');
           }
@@ -843,8 +843,7 @@ function registerSuccessRoute(app) {
           const text = await response.text();
           if (response.ok) {
             showNotification('✅ ' + text, 'success');
-            botStatus.running = true;
-            updateBotStatusDisplay();
+            await loadBotStatus();
           } else {
             showNotification('❌ ' + text, 'error');
           }
@@ -925,8 +924,8 @@ function registerSuccessRoute(app) {
     // Logout
     document.getElementById('logoutBtn').onclick = async () => {
       if (confirm('Вы уверены, что хотите выйти?')) {
-        try { 
-          await fetch('/auth/logout', { method: 'POST' }); 
+        try {
+          await fetch('/auth/logout', { method: 'POST', credentials: 'same-origin' });
         } catch(_) {}
       window.location = '/';
       }
@@ -940,11 +939,54 @@ function registerSuccessRoute(app) {
       window.history.replaceState({}, document.title, window.location.pathname);
     }
 
+    // Проверка наличия файла слоя
+    async function checkPartExists(layer, partId) {
+      if (!layer || !partId) {
+        return false;
+      }
+      try {
+        const url = '/api/avatar/check-part?layer=' + encodeURIComponent(layer) + '&partId=' + encodeURIComponent(partId);
+        const response = await fetch(url);
+        const data = await response.json();
+        return data.success && data.data.exists;
+      } catch (error) {
+        console.error('Error checking part exists:', error);
+        return false;
+      }
+    }
+
+    // Инициализация слоев - проверка наличия файлов
+    async function initializeAvatarLayers() {
+      const othersLayer = document.querySelector('#avatar .layer.others');
+      if (!othersLayer) return;
+
+      const partId = othersLayer.dataset.partId;
+      if (!partId) {
+        othersLayer.style.display = 'none';
+        othersLayer.removeAttribute('src');
+        return;
+      }
+
+      // Проверяем наличие файла
+      const exists = await checkPartExists('others', partId);
+      if (!exists) {
+        // Если файла нет, скрываем слой
+        othersLayer.style.display = 'none';
+        othersLayer.removeAttribute('src');
+      } else {
+        // Если файл есть, устанавливаем src (если еще не установлен)
+        if (!othersLayer.src) {
+          othersLayer.src = '/parts/others/' + partId + '.png';
+        }
+      }
+    }
+
     // Загружаем статусы при загрузке страницы
     document.addEventListener('DOMContentLoaded', async () => {
       await Promise.all([
         loadBotStatus(),
-        loadDAStatus()
+        loadDAStatus(),
+        initializeAvatarLayers()
       ]);
     });
   </script>

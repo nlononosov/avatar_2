@@ -136,11 +136,11 @@
 
     .race-avatar {
       position: fixed;
-      top: 50%;
+      bottom: 0;
       left: 20px;
-      transform: translateY(-50%);
       z-index: 1001;
-      transition: left 0.1s cubic-bezier(0.4, 0, 0.2, 1);
+      /* Убираем transition для постоянной скорости движения */
+      transition: none;
       filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.4));
     }
 
@@ -650,6 +650,167 @@
     .layer[alt="clothes_hi"] { z-index: 2; }
     .layer[alt="face_hi"] { z-index: 3; }
     .layer[alt="others_hi"] { z-index: 4; }
+    
+    /* Donat layers */
+    .layer[alt="body_donat1"] { z-index: 1; }
+    .layer[alt="clothes_donat1"] { z-index: 2; }
+    .layer[alt="face_donat1"] { z-index: 3; }
+    .layer[alt="others_donat1"] { z-index: 4; }
+    
+    .layer[alt="body_donat2"] { z-index: 1; }
+    .layer[alt="clothes_donat2"] { z-index: 2; }
+    .layer[alt="face_donat2"] { z-index: 3; }
+    .layer[alt="others_donat2"] { z-index: 4; }
+    
+    .layer[alt="body_donat3"] { z-index: 1; }
+    .layer[alt="clothes_donat3"] { z-index: 2; }
+    .layer[alt="face_donat3"] { z-index: 3; }
+    .layer[alt="others_donat3"] { z-index: 4; }
+    
+    /* Donat animation effects */
+    .avatar.donat {
+      animation: donatBounce 1s ease-in-out infinite;
+      filter: drop-shadow(0 0 20px rgba(251, 191, 36, 0.8)) drop-shadow(0 0 40px rgba(251, 191, 36, 0.5));
+    }
+    
+    .avatar.donat::before {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 200%;
+      height: 200%;
+      transform: translate(-50%, -50%);
+      background: radial-gradient(circle, rgba(251, 191, 36, 0.3) 0%, transparent 70%);
+      border-radius: 50%;
+      animation: donatGlow 1.5s ease-in-out infinite;
+      pointer-events: none;
+      z-index: -1;
+    }
+    
+    .avatar.donat::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 180%;
+      height: 180%;
+      transform: translate(-50%, -50%);
+      background: radial-gradient(circle, rgba(145, 70, 255, 0.2) 0%, transparent 60%);
+      border-radius: 50%;
+      animation: donatGlowReverse 1.5s ease-in-out infinite;
+      pointer-events: none;
+      z-index: -2;
+    }
+    
+    @keyframes donatBounce {
+      0%, 100% { 
+        transform: translateY(0) scale(1);
+      }
+      25% { 
+        transform: translateY(-15px) scale(1.1);
+      }
+      50% { 
+        transform: translateY(-25px) scale(1.15);
+      }
+      75% { 
+        transform: translateY(-15px) scale(1.1);
+      }
+    }
+    
+    @keyframes donatGlow {
+      0%, 100% { 
+        opacity: 0.4;
+        transform: translate(-50%, -50%) scale(1);
+      }
+      50% { 
+        opacity: 0.7;
+        transform: translate(-50%, -50%) scale(1.2);
+      }
+    }
+    
+    @keyframes donatGlowReverse {
+      0%, 100% { 
+        opacity: 0.3;
+        transform: translate(-50%, -50%) scale(1.1) rotate(0deg);
+      }
+      50% { 
+        opacity: 0.5;
+        transform: translate(-50%, -50%) scale(1.3) rotate(180deg);
+      }
+    }
+    
+    /* Donat particles effect */
+    .donat-particles {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      z-index: 200;
+      overflow: visible;
+      margin: 0;
+      padding: 0;
+      /* Размер задается динамически через JavaScript */
+    }
+    
+    .donat-particle {
+      position: absolute;
+      width: 16px;
+      height: 16px;
+      background: radial-gradient(circle, #fbbf24 0%, #f59e0b 50%, rgba(251, 191, 36, 0.3) 80%, transparent 100%);
+      border-radius: 50%;
+      box-shadow: 
+        0 0 10px rgba(251, 191, 36, 1),
+        0 0 20px rgba(251, 191, 36, 0.8),
+        0 0 30px rgba(251, 191, 36, 0.4);
+      animation: donatParticleFloat 2s ease-out forwards;
+      pointer-events: none;
+    }
+    
+    .question-particle {
+      width: 32px;
+      height: 32px;
+      background: transparent;
+      border-radius: 0;
+      box-shadow: none;
+      font-size: 32px;
+      font-weight: bold;
+      color: #fbbf24;
+      text-shadow: 
+        0 0 10px rgba(251, 191, 36, 1),
+        0 0 20px rgba(251, 191, 36, 0.8),
+        2px 2px 4px rgba(0, 0, 0, 0.5);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+    }
+    
+    .heart-particle {
+      width: 24px;
+      height: 24px;
+      background: transparent;
+      border-radius: 0;
+      box-shadow: none;
+      font-size: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+      filter: drop-shadow(0 0 8px rgba(239, 68, 68, 0.8));
+    }
+    
+    @keyframes donatParticleFloat {
+      0% {
+        opacity: 1;
+        transform: translate(var(--particle-start-x, 0), var(--particle-start-y, 0)) scale(1);
+      }
+      100% {
+        opacity: 0;
+        transform: translate(var(--particle-end-x, 0), var(--particle-end-y, -100px)) scale(0.3);
+      }
+    }
     .label {
       position: absolute; left: 50%; bottom: 100%; transform: translate(-50%, -6px);
       color: black; font: 600 14px/1.2 -apple-system, system-ui, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
@@ -699,6 +860,12 @@
 
     // User avatar cache
     const userAvatars = new Map();
+    const DONAT_SEQUENCE = [
+      { frame: 'donat1', delay: 0, duration: 1000 },    // Удивление с вопросами - 1 секунда
+      { frame: 'donat2', delay: 1000, duration: 1000 }, // Радость с пульсацией - 1 секунда
+      { frame: 'donat3', delay: 2000, duration: 1000 }  // Сердечки - 1 секунда
+    ];
+    const DONAT_RESET_DELAY = 3000;
 
     // Avatar state management functions
     function stopAvatarIntervals(avatar) {
@@ -715,15 +882,32 @@
         clearInterval(Number(avatar.dataset.animationInterval));
         delete avatar.dataset.animationInterval;
       }
+      if (avatar._donatTimeouts?.length) {
+        avatar._donatTimeouts.forEach(clearTimeout);
+        avatar._donatTimeouts = [];
+      }
+      if (avatar._donatActive) {
+        avatar._donatActive = false;
+        // Очищаем эффекты доната
+        avatar.style.animation = '';
+        const container = avatar.parentElement || avatar;
+        const particlesContainer = container.querySelector('.donat-particles');
+        if (particlesContainer) {
+          particlesContainer.remove();
+        }
+      }
     }
 
-    function showOnlyLayers(avatar, { staticOn = false, walk1On = false, walk2On = false, tiredOn = false, signOn = false, hiOn = false }) {
+    function showOnlyLayers(avatar, { staticOn = false, walk1On = false, walk2On = false, tiredOn = false, signOn = false, hiOn = false, donat1On = false, donat2On = false, donat3On = false }) {
       avatar.querySelectorAll('.layer.static').forEach(l => l.style.setProperty('opacity', staticOn ? '1' : '0', 'important'));
       avatar.querySelectorAll('.layer.walk1').forEach(l => l.style.setProperty('opacity', walk1On ? '1' : '0', 'important'));
       avatar.querySelectorAll('.layer.walk2').forEach(l => l.style.setProperty('opacity', walk2On ? '1' : '0', 'important'));
       avatar.querySelectorAll('.layer.tired').forEach(l => l.style.setProperty('opacity', tiredOn ? '1' : '0', 'important'));
       avatar.querySelectorAll('.layer.sign').forEach(l => l.style.setProperty('opacity', signOn ? '1' : '0', 'important'));
       avatar.querySelectorAll('.layer.hi').forEach(l => l.style.setProperty('opacity', hiOn ? '1' : '0', 'important'));
+      avatar.querySelectorAll('.layer.donat1').forEach(l => l.style.setProperty('opacity', donat1On ? '1' : '0', 'important'));
+      avatar.querySelectorAll('.layer.donat2').forEach(l => l.style.setProperty('opacity', donat2On ? '1' : '0', 'important'));
+      avatar.querySelectorAll('.layer.donat3').forEach(l => l.style.setProperty('opacity', donat3On ? '1' : '0', 'important'));
     }
 
     function startWalkingAnimation(avatar, fps = 8) {
@@ -744,27 +928,286 @@
       avatar.dataset.walkInterval = String(interval);
     }
 
+    // Функция для создания частиц-вопросов для donat1
+    function createQuestionParticles(avatar) {
+      try {
+        const avatarRect = avatar.getBoundingClientRect();
+        const avatarWidth = avatarRect.width || 140;
+        const avatarHeight = avatarRect.height || 180;
+        
+        const oldContainer = avatar.querySelector('.donat-particles') || (avatar.parentElement && avatar.parentElement.querySelector('.donat-particles'));
+        if (oldContainer) {
+          oldContainer.remove();
+        }
+        
+        const particlesContainer = document.createElement('div');
+        particlesContainer.className = 'donat-particles';
+        particlesContainer.style.width = avatarWidth + 'px';
+        particlesContainer.style.height = avatarHeight + 'px';
+        avatar.appendChild(particlesContainer);
+        
+        const particleCount = 8;
+        const radius = Math.min(avatarWidth, avatarHeight) * 0.4;
+        const centerX = avatarWidth / 2;
+        const centerY = avatarHeight / 2;
+        
+        for (let i = 0; i < particleCount; i++) {
+          const angle = (i / particleCount) * Math.PI * 2;
+          const startX = centerX + Math.cos(angle) * radius;
+          const startY = centerY + Math.sin(angle) * radius;
+          
+          const randomX = (Math.random() - 0.5) * 100;
+          const randomY = -100 - Math.random() * 40;
+          const endX = startX + randomX;
+          const endY = startY + randomY;
+          
+          const particle = document.createElement('div');
+          particle.className = 'donat-particle question-particle';
+          particle.innerHTML = '?';
+          particle.style.left = startX + 'px';
+          particle.style.top = startY + 'px';
+          particle.style.setProperty('--particle-start-x', '0px');
+          particle.style.setProperty('--particle-start-y', '0px');
+          particle.style.setProperty('--particle-end-x', (endX - startX) + 'px');
+          particle.style.setProperty('--particle-end-y', (endY - startY) + 'px');
+          particle.style.animationDelay = (i * 0.1) + 's';
+          
+          particlesContainer.appendChild(particle);
+        }
+        
+        setTimeout(() => {
+          if (particlesContainer && particlesContainer.parentElement) {
+            particlesContainer.remove();
+          }
+        }, 1500);
+      } catch (error) {
+        console.error('[donat] Error creating question particles:', error);
+      }
+    }
+
+    // Функция для создания частиц-сердечек для donat3
+    function createHeartParticles(avatar) {
+      try {
+        const avatarRect = avatar.getBoundingClientRect();
+        const avatarWidth = avatarRect.width || 140;
+        const avatarHeight = avatarRect.height || 180;
+        
+        const oldContainer = avatar.querySelector('.donat-particles') || (avatar.parentElement && avatar.parentElement.querySelector('.donat-particles'));
+        if (oldContainer) {
+          oldContainer.remove();
+        }
+        
+        const particlesContainer = document.createElement('div');
+        particlesContainer.className = 'donat-particles';
+        particlesContainer.style.width = avatarWidth + 'px';
+        particlesContainer.style.height = avatarHeight + 'px';
+        avatar.appendChild(particlesContainer);
+        
+        const particleCount = 12;
+        const radius = Math.min(avatarWidth, avatarHeight) * 0.35;
+        const centerX = avatarWidth / 2;
+        const centerY = avatarHeight / 2;
+        
+        for (let i = 0; i < particleCount; i++) {
+          const angle = (i / particleCount) * Math.PI * 2;
+          const startX = centerX + Math.cos(angle) * radius;
+          const startY = centerY + Math.sin(angle) * radius;
+          
+          const randomX = (Math.random() - 0.5) * 120;
+          const randomY = -120 - Math.random() * 60;
+          const endX = startX + randomX;
+          const endY = startY + randomY;
+          
+          const particle = document.createElement('div');
+          particle.className = 'donat-particle heart-particle';
+          particle.innerHTML = '❤️';
+          particle.style.left = startX + 'px';
+          particle.style.top = startY + 'px';
+          particle.style.setProperty('--particle-start-x', '0px');
+          particle.style.setProperty('--particle-start-y', '0px');
+          particle.style.setProperty('--particle-end-x', (endX - startX) + 'px');
+          particle.style.setProperty('--particle-end-y', (endY - startY) + 'px');
+          particle.style.animationDelay = (i * 0.05) + 's';
+          
+          particlesContainer.appendChild(particle);
+        }
+        
+        setTimeout(() => {
+          if (particlesContainer && particlesContainer.parentElement) {
+            particlesContainer.remove();
+          }
+        }, 1500);
+      } catch (error) {
+        console.error('[donat] Error creating heart particles:', error);
+      }
+    }
+
+    // Функция для создания частиц доната (старая версия - оставляю для совместимости, но не используется)
+    function createDonatParticles(avatar) {
+      try {
+        // Получаем размеры аватара для правильного позиционирования
+        const avatarRect = avatar.getBoundingClientRect();
+        const avatarWidth = avatarRect.width || 140;
+        const avatarHeight = avatarRect.height || 180;
+        
+        // Удаляем старый контейнер, если есть (ищем в самом аватаре и его родителе)
+        const oldContainer = avatar.querySelector('.donat-particles') || (avatar.parentElement && avatar.parentElement.querySelector('.donat-particles'));
+        if (oldContainer) {
+          oldContainer.remove();
+        }
+        
+        // Создаем новый контейнер для частиц и добавляем прямо к аватару
+        const particlesContainer = document.createElement('div');
+        particlesContainer.className = 'donat-particles';
+        // Устанавливаем размер контейнера равным размеру аватара для правильного центрирования
+        particlesContainer.style.width = avatarWidth + 'px';
+        particlesContainer.style.height = avatarHeight + 'px';
+        avatar.appendChild(particlesContainer);
+        
+        // Создаем 20 частиц в форме круга для лучшей видимости
+        const particleCount = 20;
+        const radius = Math.min(avatarWidth, avatarHeight) * 0.35; // радиус относительно размера аватара
+        const centerX = avatarWidth / 2; // центр аватара по X
+        const centerY = avatarHeight / 2; // центр аватара по Y
+        
+        for (let i = 0; i < particleCount; i++) {
+          const angle = (i / particleCount) * Math.PI * 2;
+          // Стартовая позиция в форме круга вокруг центра аватара
+          const startX = centerX + Math.cos(angle) * radius;
+          const startY = centerY + Math.sin(angle) * radius;
+          
+          // Конечная позиция - выше и со случайным смещением
+          const randomX = (Math.random() - 0.5) * 120;
+          const randomY = -120 - Math.random() * 60;
+          const endX = startX + randomX;
+          const endY = startY + randomY;
+          
+          const particle = document.createElement('div');
+          particle.className = 'donat-particle';
+          particle.style.left = startX + 'px';
+          particle.style.top = startY + 'px';
+          
+          // Устанавливаем начальную и конечную позицию через CSS переменные
+          particle.style.setProperty('--particle-start-x', '0px');
+          particle.style.setProperty('--particle-start-y', '0px');
+          particle.style.setProperty('--particle-end-x', (endX - startX) + 'px');
+          particle.style.setProperty('--particle-end-y', (endY - startY) + 'px');
+          
+          // Задержка для каждой частицы для волнового эффекта
+          particle.style.animationDelay = (i * 0.03) + 's';
+          
+          particlesContainer.appendChild(particle);
+        }
+        
+        console.log(`[donat] Created ${particleCount} particles for avatar (${avatarWidth}x${avatarHeight}) at center (${centerX}, ${centerY})`);
+        
+        // Удаляем контейнер с частицами после окончания анимации
+        setTimeout(() => {
+          if (particlesContainer && particlesContainer.parentElement) {
+            particlesContainer.remove();
+          }
+        }, 2500);
+      } catch (error) {
+        console.error('[donat] Error creating particles:', error);
+      }
+    }
+
+    // Анимация доната: donat_1 -> donat_2 -> donat_3 -> static
+    function startDonatAnimation(avatar) {
+      if (avatar._donatActive) return;
+
+      avatar._donatActive = true;
+      avatar._donatTimeouts = [];
+
+      const schedule = (callback, delay) => {
+        const timeoutId = setTimeout(() => {
+          if (!avatar._donatActive) return;
+          callback();
+        }, delay);
+        avatar._donatTimeouts.push(timeoutId);
+      };
+
+      const showDonatFrame = (frame) => {
+        showOnlyLayers(avatar, {
+          staticOn: false,
+          walk1On: false,
+          walk2On: false,
+          tiredOn: false,
+          signOn: false,
+          hiOn: false,
+          donat1On: frame === 'donat1',
+          donat2On: frame === 'donat2',
+          donat3On: frame === 'donat3'
+        });
+        
+        // Добавляем дополнительные эффекты для каждого кадра
+        if (frame === 'donat1') {
+          // Эффект удивления - убираем пульсацию, только частицы-вопросы
+          avatar.style.animation = '';
+          // Создаем частицы-вопросы
+          setTimeout(() => createQuestionParticles(avatar), 50);
+        } else if (frame === 'donat2') {
+          // Эффект радости - только пульсация, без частиц
+          avatar.style.animation = 'donatBounce 0.5s ease-in-out infinite';
+        } else if (frame === 'donat3') {
+          // Эффект сердечек - убираем пульсацию, только частицы-сердечки
+          avatar.style.animation = '';
+          // Создаем частицы-сердечки
+          setTimeout(() => createHeartParticles(avatar), 50);
+        }
+      };
+
+      const [firstFrame, ...timeline] = DONAT_SEQUENCE;
+      if (firstFrame) {
+        showDonatFrame(firstFrame.frame);
+      }
+
+      timeline.forEach(({ frame, delay }) => {
+        schedule(() => showDonatFrame(frame), delay);
+      });
+
+      schedule(() => {
+        avatar._donatActive = false;
+        avatar.style.animation = ''; // Убираем анимацию
+        setAvatarState(avatar, 'static');
+      }, DONAT_RESET_DELAY);
+    }
+
     function setAvatarState(avatar, state) {
+      // Очищаем эффекты доната перед переключением состояния
+      if (avatar._donatActive || avatar.classList.contains('donat')) {
+        avatar.style.animation = '';
+        avatar.style.filter = '';
+        // Удаляем контейнер с частицами, если есть
+        const container = avatar.parentElement || avatar;
+        const particlesContainer = container.querySelector('.donat-particles');
+        if (particlesContainer) {
+          particlesContainer.remove();
+        }
+      }
+      
       // чистим хвосты прошлых состояний
       stopAvatarIntervals(avatar);
-      avatar.classList.remove('static', 'walking', 'tired');
+      avatar.classList.remove('static', 'walking', 'tired', 'donat');
 
       switch (state) {
         case 'static': {
           avatar.classList.add('static');
-          showOnlyLayers(avatar, { staticOn: true, walk1On: false, walk2On: false, tiredOn: false, signOn: false, hiOn: false });
+          showOnlyLayers(avatar, { staticOn: true, walk1On: false, walk2On: false, tiredOn: false, signOn: false, hiOn: false, donat1On: false, donat2On: false, donat3On: false });
           // Останавливаем анимацию усталости если была
           if (avatar.dataset.tiredInterval) {
             clearInterval(parseInt(avatar.dataset.tiredInterval));
             avatar.dataset.tiredInterval = '';
             avatar.style.transform = '';
           }
+          // Очищаем все стили анимации
+          avatar.style.animation = '';
           break;
         }
         case 'walking': {
           avatar.classList.add('walking');
           // показываем кадр walk1 и запускаем тумблер кадров
-          showOnlyLayers(avatar, { walk1On: true, walk2On: false, staticOn: false, tiredOn: false, signOn: false, hiOn: false });
+          showOnlyLayers(avatar, { walk1On: true, walk2On: false, staticOn: false, tiredOn: false, signOn: false, hiOn: false, donat1On: false, donat2On: false, donat3On: false });
           startWalkingAnimation(avatar);
           break;
         }
@@ -772,10 +1215,10 @@
           avatar.classList.add('tired');
           // если у тебя есть отдельные слои усталости, отобразим их:
           if (avatar.querySelector('.layer.tired')) {
-            showOnlyLayers(avatar, { tiredOn: true, staticOn: false, walk1On: false, walk2On: false, signOn: false, hiOn: false });
+            showOnlyLayers(avatar, { tiredOn: true, staticOn: false, walk1On: false, walk2On: false, signOn: false, hiOn: false, donat1On: false, donat2On: false, donat3On: false });
           } else {
             // fallback — просто статик
-            showOnlyLayers(avatar, { staticOn: true, walk1On: false, walk2On: false, tiredOn: false, signOn: false, hiOn: false });
+            showOnlyLayers(avatar, { staticOn: true, walk1On: false, walk2On: false, tiredOn: false, signOn: false, hiOn: false, donat1On: false, donat2On: false, donat3On: false });
           }
           // Убираем анимацию покачивания - аватар должен быть статичным
           if (avatar.dataset.tiredInterval) {
@@ -789,10 +1232,10 @@
           avatar.classList.add('sign');
           // показываем слои sign
           if (avatar.querySelector('.layer.sign')) {
-            showOnlyLayers(avatar, { signOn: true, staticOn: false, walk1On: false, walk2On: false, tiredOn: false, hiOn: false });
+            showOnlyLayers(avatar, { signOn: true, staticOn: false, walk1On: false, walk2On: false, tiredOn: false, hiOn: false, donat1On: false, donat2On: false, donat3On: false });
           } else {
             // fallback — просто статик
-            showOnlyLayers(avatar, { staticOn: true, walk1On: false, walk2On: false, tiredOn: false, signOn: false, hiOn: false });
+            showOnlyLayers(avatar, { staticOn: true, walk1On: false, walk2On: false, tiredOn: false, signOn: false, hiOn: false, donat1On: false, donat2On: false, donat3On: false });
           }
           break;
         }
@@ -800,10 +1243,21 @@
           avatar.classList.add('hi');
           // показываем слои hi
           if (avatar.querySelector('.layer.hi')) {
-            showOnlyLayers(avatar, { hiOn: true, staticOn: false, walk1On: false, walk2On: false, tiredOn: false, signOn: false });
+            showOnlyLayers(avatar, { hiOn: true, staticOn: false, walk1On: false, walk2On: false, tiredOn: false, signOn: false, donat1On: false, donat2On: false, donat3On: false });
           } else {
             // fallback — просто статик
-            showOnlyLayers(avatar, { staticOn: true, walk1On: false, walk2On: false, tiredOn: false, signOn: false, hiOn: false });
+            showOnlyLayers(avatar, { staticOn: true, walk1On: false, walk2On: false, tiredOn: false, signOn: false, hiOn: false, donat1On: false, donat2On: false, donat3On: false });
+          }
+          break;
+        }
+        case 'donat': {
+          avatar.classList.add('donat');
+          // запускаем анимацию доната
+          if (avatar.querySelector('.layer.donat1')) {
+            startDonatAnimation(avatar);
+          } else {
+            // fallback — просто статик
+            showOnlyLayers(avatar, { staticOn: true, walk1On: false, walk2On: false, tiredOn: false, signOn: false, hiOn: false, donat1On: false, donat2On: false, donat3On: false });
           }
           break;
         }
@@ -815,7 +1269,7 @@
       const prev = avatarContainer._prevPos || { x: nextX, y: nextY };
       const moving = (Math.abs(nextX - prev.x) + Math.abs(nextY - prev.y)) > 0.5;
 
-      const avatar = avatarContainer.querySelector('.avatar');
+      const avatar = getAvatarElement(avatarContainer);
       if (avatar) {
         if (moving && !avatar.classList.contains('walking')) {
           setAvatarState(avatar, 'walking');
@@ -832,6 +1286,7 @@
     let raceState = {
       isActive: false,
       participants: new Map(), // userId -> race avatar element
+      participantIds: new Set(), // userId -> checks for race participation
       positions: new Map(), // userId -> current position (0-100)
       speeds: new Map(), // userId -> current speed
       modifiers: new Map(), // userId -> speed modifier
@@ -856,13 +1311,14 @@
           const bodyId = avatar.body_skin ? avatar.body_skin.replace(/^body_skin_/, '') : '1';
           const faceId = avatar.face_skin ? avatar.face_skin.replace(/^face_skin_/, '') : '1';
           const clothesId = avatar.clothes_type ? avatar.clothes_type.replace(/^clothes_type_/, '') : '1';
-          const othersId = avatar.others_type ? avatar.others_type.replace(/^others_/, '') : '1';
+          // Если others_type отсутствует (null), не устанавливаем othersId
+          const othersId = avatar.others_type ? avatar.others_type.replace(/^others_/, '') : null;
           
           const userAssets = {
             body: `/parts/body/${avatar.body_skin || 'body_skin_1'}.png`,
             face: `/parts/face/${avatar.face_skin || 'face_skin_1'}.png`,
             clothes: `/parts/clothes/${avatar.clothes_type || 'clothes_type_1'}.png`,
-            others: `/parts/others/${avatar.others_type || 'others_1'}.png`,
+            others: avatar.others_type ? `/parts/others/${avatar.others_type}.png` : null,
             // Store the extracted IDs for use in other states
             bodyId: bodyId,
             faceId: faceId,
@@ -886,6 +1342,19 @@
     const active = new Map();
     const lastActivity = new Map(); // Track last message time per user
 
+    function getAvatarElement(node) {
+      if (!node) {
+        return null;
+      }
+      if (node.classList && node.classList.contains('avatar')) {
+        return node;
+      }
+      if (typeof node.querySelector === 'function') {
+        return node.querySelector('.avatar');
+      }
+      return null;
+    }
+
     function randomX() {
       const vw = Math.max(window.innerWidth, 320);
       const margin = 20; const width = 120;
@@ -893,6 +1362,30 @@
     }
 
     function createAvatar({ userId, displayName, color, avatarData }) {
+      const uidStr = String(userId);
+      
+      // Check if user is in Race game (active or in cleanup)
+      // Проверяем строго: если гонка активна И пользователь участвует в ней, не создаем обычный аватар
+      if (raceState && raceState.isActive && raceState.participantIds && raceState.participantIds.has(uidStr)) {
+        console.log(`[overlay] Skipping avatar creation for user ${uidStr} (currently in Race)`);
+        return;
+      }
+
+      // Check if user is in Plane Race game
+      try {
+        if (typeof racePlanState !== 'undefined' && (racePlanState.isActive || racePlanState.participants.size > 0) && racePlanState.participantIds && racePlanState.participantIds.has(uidStr)) {
+           console.log(`[overlay] Skipping avatar creation for user ${uidStr} (currently in Plane Race)`);
+           return;
+        }
+      } catch(_) {}
+
+      // Check if user is in Food Game or food game is starting
+      if ((foodGameState && foodGameState.isActive && foodGameState.participantIds && foodGameState.participantIds.has(uidStr)) ||
+          (window.foodGameStarting && foodGameState && foodGameState.participantIds && foodGameState.participantIds.has(uidStr))) {
+        console.log(`[overlay] Skipping avatar creation for user ${uidStr} (currently in Food Game or game starting)`);
+        return;
+      }
+
       // Remove existing avatar if it exists (for updates)
       if (active.has(userId)) {
         const existingAvatar = active.get(userId);
@@ -914,11 +1407,12 @@
       root.appendChild(label);
 
       // Use saved avatar data or defaults
+      const hasOthers = avatarData?.othersId != null && avatarData?.others != null;
       const assets = {
         body: avatarData?.body || `/parts/body/${avatarData?.body_skin || 'body_skin_1'}.png`,
         face: avatarData?.face || `/parts/face/${avatarData?.face_skin || 'face_skin_1'}.png`,
         clothes: avatarData?.clothes || `/parts/clothes/${avatarData?.clothes_type || 'clothes_type_1'}.png`,
-        others: avatarData?.others || `/parts/others/${avatarData?.others_type || 'others_1'}.png`
+        others: hasOthers ? (avatarData?.others || `/parts/others/${avatarData?.others_type || 'others_1'}.png`) : null
       };
 
       // Create walking animation layers using user's avatar data
@@ -926,18 +1420,21 @@
         body: `/parts/body_walk_1/body_walk_1_skin_${avatarData?.bodyId || '1'}.png`,
         face: `/parts/face_walk_1/face_walk_1_skin_${avatarData?.faceId || '1'}.png`,
         clothes: `/parts/clothes_walk_1/clothes_walk_1_type_${avatarData?.clothesId || '1'}.png`,
-        others: `/parts/others_walk_1/others_walk_1_type_${avatarData?.othersId || '1'}.png`
+        others: hasOthers ? `/parts/others_walk_1/others_walk_1_type_${avatarData?.othersId || '1'}.png` : null
       };
 
       const walk2Assets = {
         body: `/parts/body_walk_2/body_walk_2_skin_${avatarData?.bodyId || '1'}.png`,
         face: `/parts/face_walk_2/face_walk_2_skin_${avatarData?.faceId || '1'}.png`,
         clothes: `/parts/clothes_walk_2/clothes_walk_2_type_${avatarData?.clothesId || '1'}.png`,
-        others: `/parts/others_walk_2/others_walk_2_${avatarData?.othersId || '1'}.png`
+        others: hasOthers ? `/parts/others_walk_2/others_walk_2_${avatarData?.othersId || '1'}.png` : null
       };
 
       // Create static layers (default pose)
-      for (const key of ['body','clothes','face','others']) {
+      const staticLayers = ['body','clothes','face'];
+      if (hasOthers) staticLayers.push('others');
+      for (const key of staticLayers) {
+        if (!assets[key]) continue;
         const img = document.createElement('img');
         img.className = 'layer static';
         img.alt = key;
@@ -948,7 +1445,10 @@
       }
 
       // Create walking animation layers (initially hidden)
-      for (const key of ['body','clothes','face','others']) {
+      const walkLayers = ['body','clothes','face'];
+      if (hasOthers) walkLayers.push('others');
+      for (const key of walkLayers) {
+        if (!walkAssets[key]) continue;
         const img = document.createElement('img');
         img.className = 'layer walk1';
         img.alt = `${key}_walk1`;
@@ -959,7 +1459,8 @@
         root.appendChild(img);
       }
 
-      for (const key of ['body','clothes','face','others']) {
+      for (const key of walkLayers) {
+        if (!walk2Assets[key]) continue;
         const img = document.createElement('img');
         img.className = 'layer walk2';
         img.alt = `${key}_walk2`;
@@ -973,10 +1474,13 @@
         body: `/parts/body_tired/body_tired_skin_${avatarData?.bodyId || '1'}.png`,
         face: `/parts/face_tired/face_tired_skin_${avatarData?.faceId || '1'}.png`,
         clothes: `/parts/clothes_tired/clothes_tired_type_${avatarData?.clothesId || '1'}.png`,
-        others: `/parts/others_tired/others_tired_${avatarData?.othersId || '1'}.png`
+        others: hasOthers ? `/parts/others_tired/others_tired_${avatarData?.othersId || '1'}.png` : null
       };
 
-      for (const key of ['body','clothes','face','others']) {
+      const stateLayers = ['body','clothes','face'];
+      if (hasOthers) stateLayers.push('others');
+      for (const key of stateLayers) {
+        if (!tiredAssets[key]) continue;
         const img = document.createElement('img');
         img.className = 'layer tired';
         img.alt = `${key}_tired`;
@@ -996,10 +1500,11 @@
         body: `/parts/body_sign/body_sign_skin_${avatarData?.bodyId || '1'}.png`,
         face: `/parts/face_sign/face_sign_skin_${avatarData?.faceId || '1'}.png`,
         clothes: `/parts/clothes_sign/clothes_sign_type_${avatarData?.clothesId || '1'}.png`,
-        others: `/parts/others_sign/others_sign_${avatarData?.othersId || '1'}.png`
+        others: hasOthers ? `/parts/others_sign/others_sign_${avatarData?.othersId || '1'}.png` : null
       };
 
-      for (const key of ['body','clothes','face','others']) {
+      for (const key of stateLayers) {
+        if (!signAssets[key]) continue;
         const img = document.createElement('img');
         img.className = 'layer sign';
         img.alt = `${key}_sign`;
@@ -1015,10 +1520,11 @@
         body: `/parts/body_hi/body_hi_skin_${avatarData?.bodyId || '1'}.png`,
         face: `/parts/face_hi/face_hi_skin_${avatarData?.faceId || '1'}.png`,
         clothes: `/parts/clothes_hi/clothes_hi_type_${avatarData?.clothesId || '1'}.png`,
-        others: `/parts/others_hi/others_hi_${avatarData?.othersId || '1'}.png`
+        others: hasOthers ? `/parts/others_hi/others_hi_${avatarData?.othersId || '1'}.png` : null
       };
 
-      for (const key of ['body','clothes','face','others']) {
+      for (const key of stateLayers) {
+        if (!hiAssets[key]) continue;
         const img = document.createElement('img');
         img.className = 'layer hi';
         img.alt = `${key}_hi`;
@@ -1026,6 +1532,74 @@
         img.style.opacity = '0';
         img.onload = () => console.log(`Loaded hi layer: ${key}`);
         img.onerror = () => console.log(`Failed to load hi layer: ${key} - ${hiAssets[key]}`);
+        root.appendChild(img);
+      }
+
+      // Create donat layers (initially hidden) using user's avatar data
+      // Проверяем наличие файлов для donat состояний перед созданием слоев
+      const donat1Assets = {
+        body: `/parts/body_donat_1/body_donat_1_skin_${avatarData?.bodyId || '1'}.png`,
+        face: `/parts/face_donat_1/face_donat_1_skin_${avatarData?.faceId || '1'}.png`,
+        clothes: `/parts/clothes_donat_1/clothes_donat_1_type_${avatarData?.clothesId || '1'}.png`,
+        others: hasOthers ? `/parts/others_donat_1/others_donat_1_type_${avatarData?.othersId || '1'}.png` : null
+      };
+
+      for (const key of stateLayers) {
+        if (!donat1Assets[key]) continue;
+        const img = document.createElement('img');
+        img.className = 'layer donat1';
+        img.alt = `${key}_donat1`;
+        img.src = donat1Assets[key];
+        img.style.opacity = '0';
+        img.onload = () => console.log(`Loaded donat1 layer: ${key}`);
+        img.onerror = () => {
+          console.log(`Failed to load donat1 layer: ${key} - ${donat1Assets[key]}`);
+          img.style.display = 'none';
+        };
+        root.appendChild(img);
+      }
+
+      const donat2Assets = {
+        body: `/parts/body_donat_2/body_donat_2_skin_${avatarData?.bodyId || '1'}.png`,
+        face: `/parts/face_donat_2/face_donat_2_skin_${avatarData?.faceId || '1'}.png`,
+        clothes: `/parts/clothes_donat_2/clothes_donat_2_type_${avatarData?.clothesId || '1'}.png`,
+        others: hasOthers ? `/parts/others_donat_2/others_donat_2_type_${avatarData?.othersId || '1'}.png` : null
+      };
+
+      for (const key of stateLayers) {
+        if (!donat2Assets[key]) continue;
+        const img = document.createElement('img');
+        img.className = 'layer donat2';
+        img.alt = `${key}_donat2`;
+        img.src = donat2Assets[key];
+        img.style.opacity = '0';
+        img.onload = () => console.log(`Loaded donat2 layer: ${key}`);
+        img.onerror = () => {
+          console.log(`Failed to load donat2 layer: ${key} - ${donat2Assets[key]}`);
+          img.style.display = 'none';
+        };
+        root.appendChild(img);
+      }
+
+      const donat3Assets = {
+        body: `/parts/body_donat_3/body_donat_3_skin_${avatarData?.bodyId || '1'}.png`,
+        face: `/parts/face_donat_3/face_donat_3_skin_${avatarData?.faceId || '1'}.png`,
+        clothes: `/parts/clothes_donat_3/clothes_donat_3_type_${avatarData?.clothesId || '1'}.png`,
+        others: hasOthers ? `/parts/others_donat_3/others_donat_3_type_${avatarData?.othersId || '1'}.png` : null
+      };
+
+      for (const key of stateLayers) {
+        if (!donat3Assets[key]) continue;
+        const img = document.createElement('img');
+        img.className = 'layer donat3';
+        img.alt = `${key}_donat3`;
+        img.src = donat3Assets[key];
+        img.style.opacity = '0';
+        img.onload = () => console.log(`Loaded donat3 layer: ${key}`);
+        img.onerror = () => {
+          console.log(`Failed to load donat3 layer: ${key} - ${donat3Assets[key]}`);
+          img.style.display = 'none';
+        };
         root.appendChild(img);
       }
 
@@ -1555,35 +2129,95 @@
     // Race functions
     function startRace(data) {
       console.log('Starting race with data:', data);
+      
+      // Защита от повторного запуска
+      if (raceState.isActive && raceState.participants.size > 0) {
+        console.log('[overlay] Race already active, cleaning up first');
+        // Очищаем существующие аватары гонки
+        raceState.participants.forEach(avatarEl => {
+          const avatar = getAvatarElement(avatarEl);
+          if (avatar) {
+            stopAvatarIntervals(avatar);
+          }
+          avatarEl.remove();
+        });
+        raceState.participants.clear();
+      }
+      
       raceState.isActive = true;
+      
+      // Сначала заполняем participantIds ДО удаления аватаров, чтобы проверка в createAvatar работала
+      raceState.participantIds.clear();
+      if (data.participants && Array.isArray(data.participants)) {
+        data.participants.forEach(id => raceState.participantIds.add(String(id)));
+      }
+      
+      // Удаляем ВСЕ существующие аватары гонки перед созданием новых
+      const existingRaceAvatars = document.querySelectorAll('.race-avatar');
+      existingRaceAvatars.forEach(raceContainer => {
+        const avatar = getAvatarElement(raceContainer);
+        if (avatar) {
+          stopAvatarIntervals(avatar);
+        }
+        raceContainer.remove();
+      });
+      
+      // Удаляем только обычные аватары (не те, что внутри .race-avatar)
+      const existingAvatars = document.querySelectorAll('.avatar');
+      existingAvatars.forEach(avatar => {
+        // Пропускаем аватары, которые уже внутри race-avatar контейнера
+        if (avatar.closest('.race-avatar')) {
+          return;
+        }
+        // Очищаем интервалы перед удалением
+        stopAvatarIntervals(avatar);
+        avatar.remove();
+      });
+      
+      // Удаляем из active только тех, кто не участвует в гонке
+      const participantsSet = new Set(data.participants?.map(id => String(id)) || []);
+      for (const [userId, avatar] of active.entries()) {
+        if (!participantsSet.has(String(userId))) {
+          active.delete(userId);
+        }
+      }
+      
+      // Очищаем состояние гонки
       raceState.participants.clear();
       raceState.positions.clear();
       raceState.speeds.clear();
       raceState.modifiers.clear();
       raceState.winner = null;
-
-      // Remove all existing avatars from screen
-      const existingAvatars = document.querySelectorAll('.avatar');
-      existingAvatars.forEach(avatar => {
-        // Очищаем интервалы перед удалением
-        stopAvatarIntervals(avatar);
-        avatar.remove();
-      });
-      // Очищаем Map активных аватаров
-      active.clear();
-      lastActivity.clear();
-      console.log('Removed all existing avatars');
+      
+      console.log('Removed all existing avatars (except race avatars)');
 
       // Show race track
       document.getElementById('raceTrack').style.display = 'block';
       console.log('Race track displayed');
 
+      // Сохраняем имена участников
+      if (data.participantNames) {
+        Object.entries(data.participantNames).forEach(([userId, displayName]) => {
+          if (!raceState.displayNames) {
+            raceState.displayNames = new Map();
+          }
+          raceState.displayNames.set(String(userId), displayName);
+        });
+      }
+      
       // Create race avatars for participants
       const createAvatars = async () => {
         for (let index = 0; index < data.participants.length; index++) {
           const userId = data.participants[index];
+          // Проверяем, не создан ли уже аватар для этого пользователя
+          if (raceState.participants.has(userId)) {
+            console.log(`[overlay] Skipping duplicate avatar creation for user ${userId}`);
+            continue;
+          }
           const userAssets = await loadUserAvatar(userId);
-          const raceAvatar = createRaceAvatar(userId, userAssets, index);
+          // Получаем имя участника
+          const displayName = raceState.displayNames?.get(String(userId)) || `User ${userId}`;
+          const raceAvatar = createRaceAvatar(userId, userAssets, index, displayName);
           raceState.participants.set(userId, raceAvatar);
           raceState.positions.set(userId, 0);
           raceState.speeds.set(userId, 0.25); // Base speed (уменьшено в 4 раза)
@@ -1597,18 +2231,76 @@
       startRaceCountdown(data.countdown);
     }
 
-    function createRaceAvatar(userId, userAssets, index) {
+    function createRaceAvatar(userId, userAssets, index, displayName) {
+      // Удаляем все обычные аватары этого пользователя (не race-avatar)
+      const uidStr = String(userId);
+      
+      // ВАЖНО: Проверяем, не создан ли уже аватар гонки для этого пользователя
+      const existingRaceAvatars = document.querySelectorAll('.race-avatar');
+      existingRaceAvatars.forEach(raceContainer => {
+        const avatar = raceContainer.querySelector('.avatar');
+        if (avatar && (avatar.dataset.userId === uidStr || avatar.dataset.userId === String(userId))) {
+          console.log(`[overlay] Removing existing race avatar for user ${userId} before creating new one`);
+          const avatarEl = getAvatarElement(raceContainer);
+          if (avatarEl) {
+            stopAvatarIntervals(avatarEl);
+          }
+          raceContainer.remove();
+        }
+      });
+      
+      // Удаляем из active и DOM
+      const keysToCheck = [uidStr, userId];
+      keysToCheck.forEach(key => {
+        if (active.has(key)) {
+          const existing = active.get(key);
+          if (existing && !existing.closest('.race-avatar')) {
+            console.log(`[overlay] Removing existing avatar for user ${key} before creating race avatar`);
+            stopAvatarIntervals(existing);
+            existing.remove();
+            active.delete(key);
+          }
+        }
+      });
+      
+      // Также ищем по dataset.userId в DOM (на случай, если не в active)
+      const allAvatars = document.querySelectorAll('.avatar');
+      allAvatars.forEach(avatar => {
+        // Пропускаем аватары гонки
+        if (avatar.closest('.race-avatar')) {
+          return;
+        }
+        // Удаляем обычные аватары этого пользователя
+        if (avatar.dataset.userId === uidStr || avatar.dataset.userId === String(userId)) {
+          console.log(`[overlay] Removing existing DOM avatar for user ${userId} before creating race avatar`);
+          stopAvatarIntervals(avatar);
+          avatar.remove();
+        }
+      });
+
       const raceContainer = document.createElement('div');
       raceContainer.className = 'race-avatar';
-      raceContainer.style.top = `calc(50% + ${index * 60 - (raceState.participants.size - 1) * 30}px)`;
+      // Позиционируем аватары внизу экрана, как обычные аватары
+      // Используем вертикальное смещение для размещения нескольких аватаров друг над другом
+      raceContainer.style.bottom = `${index * 60}px`;
 
       const avatar = document.createElement('div');
       avatar.className = 'avatar';
       avatar.dataset.userId = userId;
+      avatar.dataset.displayName = displayName || `User ${userId}`;
+      
+      // Добавляем ник над аватаром
+      const label = document.createElement('div');
+      label.className = 'label';
+      label.textContent = displayName || `User ${userId}`;
+      avatar.appendChild(label);
 
       // --- static ---
-      const baseLayers = ['body', 'face', 'clothes', 'others'];
+      const hasOthers = userAssets.othersId != null && userAssets.others != null;
+      const baseLayers = ['body', 'face', 'clothes'];
+      if (hasOthers) baseLayers.push('others');
       baseLayers.forEach(layer => {
+        if (!userAssets[layer]) return; // Пропускаем, если слой отсутствует
         const img = document.createElement('img');
         img.className = 'layer static';
         img.alt = layer;
@@ -1627,9 +2319,10 @@
         body:    `/parts/body_walk_1/body_walk_1_skin_${bodyId}.png`,
         face:    `/parts/face_walk_1/face_walk_1_skin_${faceId}.png`,
         clothes: `/parts/clothes_walk_1/clothes_walk_1_type_${clothesId}.png`,
-        others:  `/parts/others_walk_1/others_walk_1_type_${othersId}.png`,
+        others:  hasOthers ? `/parts/others_walk_1/others_walk_1_type_${othersId}.png` : null,
       };
       baseLayers.forEach(layer => {
+        if (!walk1Src[layer]) return; // Пропускаем, если слой отсутствует
         const img = document.createElement('img');
         img.className = 'layer walk1';
         img.alt = `${layer}_walk1`;
@@ -1642,9 +2335,10 @@
         body:    `/parts/body_walk_2/body_walk_2_skin_${bodyId}.png`,
         face:    `/parts/face_walk_2/face_walk_2_skin_${faceId}.png`,
         clothes: `/parts/clothes_walk_2/clothes_walk_2_type_${clothesId}.png`,
-        others:  `/parts/others_walk_2/others_walk_2_${othersId}.png`,
+        others:  hasOthers ? `/parts/others_walk_2/others_walk_2_${othersId}.png` : null,
       };
       baseLayers.forEach(layer => {
+        if (!walk2Src[layer]) return; // Пропускаем, если слой отсутствует
         const img = document.createElement('img');
         img.className = 'layer walk2';
         img.alt = `${layer}_walk2`;
@@ -1657,9 +2351,10 @@
         body:    `/parts/body_tired/body_tired_skin_${bodyId}.png`,
         face:    `/parts/face_tired/face_tired_skin_${faceId}.png`,
         clothes: `/parts/clothes_tired/clothes_tired_type_${clothesId}.png`,
-        others:  `/parts/others_tired/others_tired_${othersId}.png`,
+        others:  hasOthers ? `/parts/others_tired/others_tired_${othersId}.png` : null,
       };
       baseLayers.forEach(layer => {
+        if (!tiredSrc[layer]) return; // Пропускаем, если слой отсутствует
         const img = document.createElement('img');
         img.className = 'layer tired';
         img.alt = `${layer}_tired`;
@@ -1704,7 +2399,7 @@
     function startRaceMovement() {
       // Change avatars to walking state when race starts
       raceState.participants.forEach((avatarEl, userId) => {
-        const avatar = avatarEl.querySelector('.avatar');
+        const avatar = getAvatarElement(avatarEl);
         if (avatar) {
           // Используем новую систему состояний
           setAvatarState(avatar, 'walking');
@@ -1769,7 +2464,7 @@
       // Move winner to center and change to static state
       const winnerAvatar = raceState.participants.get(winnerId);
       if (winnerAvatar) {
-        const avatar = winnerAvatar.querySelector('.avatar');
+        const avatar = getAvatarElement(winnerAvatar);
         if (avatar) {
           // Используем новую систему состояний
           setAvatarState(avatar, 'static');
@@ -1791,7 +2486,7 @@
         // Remove race avatars and clean up animations
         raceState.participants.forEach(avatarEl => {
           // Clear all intervals using new system
-          const avatar = avatarEl.querySelector('.avatar');
+          const avatar = getAvatarElement(avatarEl);
           if (avatar) {
             stopAvatarIntervals(avatar);
           }
@@ -1800,6 +2495,7 @@
         
         // Clear race state completely
         raceState.participants.clear();
+        raceState.participantIds.clear();
         raceState.positions.clear();
         raceState.speeds.clear();
         raceState.modifiers.clear();
@@ -1812,6 +2508,7 @@
     const foodGameState = {
       isActive: false,
       participants: new Map(), // userId -> avatar element
+      participantIds: new Set(), // userId -> checks for food game participation
       scores: new Map(), // userId -> score
       directions: new Map(), // userId -> direction (1 = right, -1 = left)
       carrots: new Map(), // carrotId -> carrot element
@@ -1820,6 +2517,9 @@
       winner: null,
       gameOver: false
     };
+
+    // Флаг для предотвращения создания обычных аватаров во время запуска food game
+    window.foodGameStarting = false;
 
     /* === Глобальные === */
     const STATE = {
@@ -2030,6 +2730,7 @@
     const racePlanState = {
       isActive: false,
       participants: new Map(), // userId -> avatar element
+      participantIds: new Set(), // userId -> checks for participation
       positions: new Map(), // userId -> { x: number, y: number }
       levels: new Map(), // userId -> level (0, 1, 2)
       obstacles: new Map(), // obstacleId -> obstacle element
@@ -2062,7 +2763,7 @@
         
         // Remove food game avatars and clean up
         foodGameState.participants.forEach((avatarEl, userId) => {
-          const avatar = avatarEl.querySelector('.avatar');
+          const avatar = getAvatarElement(avatarEl);
           if (avatar) {
             stopAvatarIntervals(avatar);
           }
@@ -2080,6 +2781,7 @@
         
         // Clear food game state completely
         foodGameState.participants.clear();
+        foodGameState.participantIds.clear();
         foodGameState.scores.clear();
         foodGameState.directions.clear();
         foodGameState.carrots.clear();
@@ -2095,19 +2797,53 @@
       foodGameState.isActive = true;
       foodGameState.gameOver = false;
       foodGameState.participants.clear();
+      foodGameState.participantIds.clear();
       foodGameState.scores.clear();
       foodGameState.directions.clear();
       foodGameState.carrots.clear();
       foodGameState.speedModifiers.clear();
       foodGameState.winner = null;
 
-      // Remove all existing avatars from screen
-      const existingAvatars = document.querySelectorAll('.avatar');
+      // Устанавливаем флаг РАНЬШЕ заполнения participantIds, чтобы предотвратить создание аватаров
+      window.foodGameStarting = true;
+
+      // Сначала заполняем participantIds ДО удаления аватаров, чтобы проверка в createAvatar работала
+      data.participants.forEach(participant => {
+        const userId = typeof participant === 'object' ? participant.userId : participant;
+        foodGameState.participantIds.add(String(userId));
+      });
+
+      // Remove all existing avatars from screen (включая food-game аватары)
+      // Сначала удаляем все контейнеры food-game аватаров
+      const existingFoodGameAvatars = document.querySelectorAll('.food-game-avatar');
+      existingFoodGameAvatars.forEach(container => {
+        const avatar = container.querySelector('.avatar');
+        if (avatar) {
+          stopAvatarIntervals(avatar);
+        }
+        container.remove();
+      });
+
+      // Затем удаляем все обычные аватары
+      const existingAvatars = document.querySelectorAll('.avatar:not(.food-game-avatar .avatar)');
       existingAvatars.forEach(avatar => {
         // Очищаем интервалы перед удалением
         stopAvatarIntervals(avatar);
         avatar.remove();
       });
+
+      // Также удаляем аватары по ID паттерну (на всякий случай)
+      const allAvatarElements = document.querySelectorAll('[id*="avatar-"]');
+      allAvatarElements.forEach(el => {
+        if (!el.closest('.food-game-avatar')) {
+          const avatar = el.classList.contains('avatar') ? el : el.querySelector('.avatar');
+          if (avatar) {
+            stopAvatarIntervals(avatar);
+          }
+          el.remove();
+        }
+      });
+
       // Очищаем Map активных аватаров
       active.clear();
       lastActivity.clear();
@@ -2124,6 +2860,8 @@
           const displayName = typeof participant === 'object' ? participant.displayName : null;
           await createFoodGameAvatar(userId, displayName);
         }
+        // Снимаем флаг после создания всех аватаров
+        window.foodGameStarting = false;
       };
       createAvatars();
 
@@ -2132,6 +2870,57 @@
     }
 
     async function createFoodGameAvatar(userId, displayName) {
+      // Проверяем, не создан ли уже аватар для этого пользователя
+      if (foodGameState.participants.has(userId)) {
+        console.log(`[food-game] Avatar for user ${userId} already exists in state, skipping creation`);
+        return;
+      }
+
+      const existingFoodGameAvatar = document.getElementById(`food-game-avatar-${userId}`);
+      if (existingFoodGameAvatar) {
+        console.log(`[food-game] Avatar for user ${userId} already exists in DOM, skipping creation`);
+        // Добавляем в состояние, если он уже есть в DOM
+        foodGameState.participants.set(userId, existingFoodGameAvatar);
+        return;
+      }
+
+      // Удаляем все существующие аватары этого пользователя (обычные и food-game)
+      const uidStr = String(userId);
+
+      // Удаляем все контейнеры food-game аватаров этого пользователя ПЕРВЫМИ
+      const existingFoodGameContainers = document.querySelectorAll(`#food-game-avatar-${userId}`);
+      existingFoodGameContainers.forEach(container => {
+        const avatar = container.querySelector('.avatar');
+        if (avatar) {
+          stopAvatarIntervals(avatar);
+        }
+        container.remove();
+      });
+
+      // Удаляем обычные аватары по ID
+      const regularAvatar = document.getElementById(`avatar-${userId}`);
+      if (regularAvatar) {
+        stopAvatarIntervals(regularAvatar);
+        regularAvatar.remove();
+      }
+
+      // Удаляем аватары по data-user-id
+      const avatarsByDataId = document.querySelectorAll(`[data-user-id="${userId}"]`);
+      avatarsByDataId.forEach(avatar => {
+        if (!avatar.closest('.food-game-avatar')) {
+          stopAvatarIntervals(avatar);
+          avatar.remove();
+        }
+      });
+
+      // Удаляем из активных аватаров
+      if (active.has(userId)) {
+        active.delete(userId);
+      }
+      if (lastActivity.has(userId)) {
+        lastActivity.delete(userId);
+      }
+      
       // Load user avatar data
       const userAssets = await loadUserAvatar(userId);
       
@@ -2332,7 +3121,7 @@
           avatarEl.style.left = clampedLeft + 'px';
           
           // Start or stop walking animation based on movement
-          const avatar = avatarEl.querySelector('.avatar');
+          const avatar = getAvatarElement(avatarEl);
           if (avatar) {
             if (isMoving && !avatar.classList.contains('walking')) {
               // Start walking animation
@@ -2341,10 +3130,8 @@
               // Stop walking animation and make static
               setAvatarState(avatar, 'static');
             }
-          }
-          
-          // Flip only the inner .avatar, not the whole container
-          if (avatar) {
+            
+            // Flip only the inner .avatar, not the whole container
             avatar.style.transform = (newDirection > 0) ? 'scaleX(1)' : 'scaleX(-1)';
           }
 
@@ -2357,7 +3144,10 @@
         // --- Улучшенная проверка коллизий ---
         // Проверяем КАЖДУЮ морковку на коллизию с КАЖДЫМ участником
         foodGameState.participants.forEach((avatarElement, userId) => {
-            const avatarNode = avatarElement.querySelector('.avatar') || avatarElement;
+            const avatarNode = getAvatarElement(avatarElement);
+            if (!avatarNode) {
+                return;
+            }
             const avatarRect = avatarNode.getBoundingClientRect();
             const avatarLeft = avatarRect.left;
             const avatarRight = avatarRect.right;
@@ -2425,7 +3215,8 @@
                     let winnerName = foodGameState.displayNames.get(userId);
                     if (!winnerName) {
                         const winnerAvatar = foodGameState.participants.get(userId);
-                        winnerName = winnerAvatar ? winnerAvatar.querySelector('.avatar')?.dataset.displayName : null;
+                        const resolvedAvatar = getAvatarElement(winnerAvatar);
+                        winnerName = resolvedAvatar ? resolvedAvatar.dataset.displayName : null;
                     }
                     if (!winnerName) {
                         const avatarData = userAvatars.get(userId);
@@ -2447,19 +3238,19 @@
                         // --- Обновленная логика завершения игры ---
                         // Останавливаем анимации у всех аватаров
                         foodGameState.participants.forEach(avatarEl => {
-                            const avatar = avatarEl.querySelector('.avatar');
+                            const avatar = getAvatarElement(avatarEl);
                             if (avatar) {
                                 setAvatarState(avatar, 'static'); // Использем новую систему состояний
                             }
                         });
 
                         // Позиционируем победителя по центру
-                        const winnerAvatar = foodGameState.participants.get(userId);
-                        if (winnerAvatar) {
+                            const winnerAvatar = foodGameState.participants.get(userId);
+                            if (winnerAvatar) {
                             winnerAvatar.style.left = '50%';
                             winnerAvatar.style.transform = 'translateX(-50%)'; // Центрируем
                             // Убедимся, что аватар победителя статичен
-                            const avatar = winnerAvatar.querySelector('.avatar');
+                                const avatar = getAvatarElement(winnerAvatar);
                             if (avatar) {
                                 setAvatarState(avatar, 'static');
                             }
@@ -2480,6 +3271,7 @@
 
                             // Очищаем состояние игры
                             foodGameState.participants.clear();
+                            foodGameState.participantIds.clear();
                             foodGameState.scores.clear();
                             foodGameState.directions.clear();
                             foodGameState.speedModifiers.clear();
@@ -2697,7 +3489,8 @@
               // Get winner name from avatar element
               const winnerName = foodGameState.displayNames.get(userId) || (() => {
                 const winnerAvatar = foodGameState.participants.get(userId);
-                return winnerAvatar ? winnerAvatar.querySelector('.avatar')?.dataset.displayName || 'Unknown' : 'Unknown';
+                const resolvedAvatar = getAvatarElement(winnerAvatar);
+                return resolvedAvatar?.dataset.displayName || 'Unknown';
               })();
               
               console.log(`Game finished! Winner: ${winnerName} (${userId}) with score: ${newScore}`);
@@ -2759,7 +3552,7 @@
         winnerAvatar.style.transform = 'translateX(-50%)';
         
         // Stop walking animation and make static
-        const avatar = winnerAvatar.querySelector('.avatar');
+        const avatar = getAvatarElement(winnerAvatar);
         if (avatar) {
           // Используем новую систему состояний
           setAvatarState(avatar, 'static');
@@ -2779,7 +3572,7 @@
         
         // Remove food game avatars and clean up
         foodGameState.participants.forEach((avatarEl, userId) => {
-          const avatar = avatarEl.querySelector('.avatar');
+          const avatar = getAvatarElement(avatarEl);
           if (avatar) {
             stopAvatarIntervals(avatar);
           }
@@ -2797,12 +3590,16 @@
         
         // Clear food game state completely
         foodGameState.participants.clear();
+        foodGameState.participantIds.clear();
         foodGameState.scores.clear();
         foodGameState.directions.clear();
         foodGameState.carrots.clear();
         foodGameState.speedModifiers.clear();
         foodGameState.winner = null;
         foodGameState.isActive = false;
+
+        // Очищаем флаг запуска игры
+        window.foodGameStarting = false;
       }, 5000);
     }
 
@@ -2814,6 +3611,10 @@
       racePlanState.isActive = true;
       racePlanState.gameOver = false;
       racePlanState.participants.clear();
+      racePlanState.participantIds.clear();
+      if (data.participants && Array.isArray(data.participants)) {
+        data.participants.forEach(id => racePlanState.participantIds.add(String(id)));
+      }
       racePlanState.positions.clear();
       racePlanState.levels.clear();
       racePlanState.obstacles.clear();
@@ -2879,6 +3680,26 @@
     }
 
     async function createPlaneRaceAvatar(userId, index) {
+      const uidStr = String(userId);
+      // На всякий случай удаляем обычный аватар, если он вдруг есть
+      if (active.has(uidStr)) {
+         console.log(`[overlay] Removing existing avatar for user ${uidStr} before creating plane race avatar`);
+         const existing = active.get(uidStr);
+         if (existing) {
+            stopAvatarIntervals(existing);
+            existing.remove();
+         }
+         active.delete(uidStr);
+      } else if (active.has(userId)) {
+         console.log(`[overlay] Removing existing avatar for user ${userId} before creating plane race avatar`);
+         const existing = active.get(userId);
+         if (existing) {
+            stopAvatarIntervals(existing);
+            existing.remove();
+         }
+         active.delete(userId);
+      }
+
       // Load user avatar data
       const userAssets = await loadUserAvatar(userId);
       
@@ -3250,7 +4071,7 @@
       }
 
       // Добавляем анимацию коллизии к внутреннему элементу .avatar
-      const inner = p.el.querySelector('.avatar');
+      const inner = getAvatarElement(p.el);
       if (!inner) return;
       
       inner.classList.add('collision');
@@ -3405,7 +4226,7 @@
       const avatarEl = racePlanState.participants.get(playerId);
       if (!avatarEl) return;
       
-      const inner = avatarEl.querySelector('.avatar');
+      const inner = getAvatarElement(avatarEl);
       if (!inner) return;
       
       inner.classList.add('collision');
@@ -3458,7 +4279,7 @@
       updateLivesDisplay(userId, lives);
       
       // Добавляем анимацию коллизии к внутреннему элементу .avatar
-      const inner = avatarEl.querySelector('.avatar');
+      const inner = getAvatarElement(avatarEl);
       if (!inner) return;
       
       inner.classList.add('collision');
@@ -3485,7 +4306,7 @@
       
       // Clean up
       racePlanState.participants.forEach(avatarEl => {
-        const avatar = avatarEl.querySelector('.avatar');
+        const avatar = getAvatarElement(avatarEl);
         if (avatar) {
           stopAvatarIntervals(avatar);
         }
@@ -3501,6 +4322,7 @@
       
       // Clear state
       racePlanState.participants.clear();
+      racePlanState.participantIds.clear();
       racePlanState.positions.clear();
       racePlanState.levels.clear();
       racePlanState.obstacles.clear();
@@ -3545,18 +4367,76 @@
         }, 3000);
       };
       es.addEventListener('spawn', async (e) => {
-        try { 
-          const data = JSON.parse(e.data); 
+        try {
+          const data = JSON.parse(e.data);
+          const uidStr = String(data.userId);
+
+          // Предотвращаем создание обычных аватаров во время запуска food game
+          if (window.foodGameStarting && foodGameState && foodGameState.participantIds && foodGameState.participantIds.has(uidStr)) {
+            console.log('[spawn] Skipping avatar creation during food game startup for user:', uidStr);
+            return;
+          }
           const userAssets = await loadUserAvatar(data.userId);
-          createAvatar({ ...data, avatarData: userAssets }); 
+          createAvatar({ ...data, avatarData: userAssets });
         } catch(_) {}
       });
+      // Функция для движения аватара из угла для донатов
+      function moveAvatarFromCornerForDonat(avatarContainer, callback) {
+        const avatarElement = getAvatarElement(avatarContainer);
+        if (!avatarElement) return;
+        
+        // Позиционируем аватар в левом нижнем углу (за пределами экрана слева)
+        avatarContainer.style.left = '-140px'; // ширина аватара
+        avatarContainer.style.bottom = '0';
+        
+        // Устанавливаем состояние ходьбы
+        setAvatarState(avatarElement, 'walking');
+        avatarContainer.classList.remove('left'); // смотрим вправо
+        
+        // Целевая позиция - на определенном расстоянии от угла (200px от левого края)
+        const targetLeft = 200;
+        const startLeft = -140;
+        const distance = targetLeft - startLeft;
+        const duration = 1500; // 1.5 секунды для движения
+        const startTime = Date.now();
+        
+        function animate() {
+          const elapsed = Date.now() - startTime;
+          const progress = Math.min(elapsed / duration, 1);
+          
+          // Плавное движение с easing
+          const easeProgress = 1 - Math.pow(1 - progress, 3); // ease-out cubic
+          const currentLeft = startLeft + (distance * easeProgress);
+          
+          avatarContainer.style.left = currentLeft + 'px';
+          
+          if (progress < 1) {
+            requestAnimationFrame(animate);
+          } else {
+            // Движение завершено - останавливаем анимацию ходьбы и запускаем донат
+            setAvatarState(avatarElement, 'static');
+            if (callback) {
+              setTimeout(callback, 100);
+            }
+          }
+        }
+        
+        requestAnimationFrame(animate);
+      }
+
       es.addEventListener('avatar:show', async (e) => {
-        try { 
-          const data = JSON.parse(e.data); 
+        try {
+          // Предотвращаем создание обычных аватаров во время запуска food game
+          const data = JSON.parse(e.data);
+          const uidStr = String(data.twitchUserId);
+          if (window.foodGameStarting && foodGameState && foodGameState.participantIds && foodGameState.participantIds.has(uidStr)) {
+            console.log('[avatar:show] Skipping avatar creation during food game startup for user:', uidStr);
+            return;
+          }
+
           console.log('[overlay] avatar:show event received:', data);
           const userAssets = await loadUserAvatar(data.twitchUserId);
-          createAvatar({ 
+          createAvatar({
             userId: data.twitchUserId,
             displayName: data.displayName || 'Unknown',
             color: data.color,
@@ -3566,7 +4446,24 @@
             amount: data.amount,
             message: data.message,
             currency: data.currency
-          }); 
+          });
+          
+          // Если это донат через DonationAlerts, запускаем специальную анимацию
+          if (data.source === 'donationalerts') {
+            setTimeout(() => {
+              const avatar = active.get(data.twitchUserId);
+              if (avatar) {
+                const avatarElement = getAvatarElement(avatar);
+                if (avatarElement) {
+                  console.log(`[overlay] Starting donat sequence for user ${data.twitchUserId}`);
+                  // Движение из угла, затем анимация доната
+                  moveAvatarFromCornerForDonat(avatar, () => {
+                    setAvatarState(avatarElement, 'donat');
+                  });
+                }
+              }
+            }, 100); // Небольшая задержка, чтобы аватар успел создаться
+          }
         } catch(err) {
           console.error('[overlay] Error handling avatar:show event:', err);
         }
@@ -3640,8 +4537,21 @@
       es.addEventListener('avatarUpdate', async (e) => {
         try { 
           const data = JSON.parse(e.data); 
-          console.log(`Avatar update event received for user: ${data.userId}`, data);
+          const uidStr = String(data.userId);
+          console.log(`Avatar update event received for user: ${uidStr}`, data);
           
+          // Проверяем, не участвует ли пользователь в гонке
+          if (raceState && (raceState.isActive || raceState.participants.size > 0) && raceState.participantIds && raceState.participantIds.has(uidStr)) {
+             console.log(`[overlay] Ignoring avatarUpdate for user ${uidStr} (currently in Race)`);
+             return;
+          }
+          try {
+             if (typeof racePlanState !== 'undefined' && (racePlanState.isActive || racePlanState.participants.size > 0) && racePlanState.participantIds && racePlanState.participantIds.has(uidStr)) {
+                console.log(`[overlay] Ignoring avatarUpdate for user ${uidStr} (currently in Plane Race)`);
+                return;
+             }
+          } catch(_) {}
+
           // Clear user avatar cache to force reload
           userAvatars.delete(data.userId);
           console.log(`Cleared avatar cache for user: ${data.userId}`);
@@ -3783,8 +4693,21 @@
       es.addEventListener('avatarUpdated', async (e) => {
         try { 
           const data = JSON.parse(e.data); 
-          console.log(`Avatar update received for user: ${data.userId}`, data.avatarData);
+          const uidStr = String(data.userId);
+          console.log(`Avatar update received for user: ${uidStr}`, data.avatarData);
           
+          // Проверяем, не участвует ли пользователь в гонке
+          if (raceState && (raceState.isActive || raceState.participants.size > 0) && raceState.participantIds && raceState.participantIds.has(uidStr)) {
+             console.log(`[overlay] Ignoring avatarUpdated for user ${uidStr} (currently in Race)`);
+             return;
+          }
+          try {
+             if (typeof racePlanState !== 'undefined' && (racePlanState.isActive || racePlanState.participants.size > 0) && racePlanState.participantIds && racePlanState.participantIds.has(uidStr)) {
+                console.log(`[overlay] Ignoring avatarUpdated for user ${uidStr} (currently in Plane Race)`);
+                return;
+             }
+          } catch(_) {}
+
           // Update user avatar cache with new data
           if (data.avatarData) {
             // Extract IDs from the full names
@@ -3792,13 +4715,14 @@
             const bodyId = data.avatarData.body_skin ? data.avatarData.body_skin.replace(/^body_skin_/, '') : '1';
             const faceId = data.avatarData.face_skin ? data.avatarData.face_skin.replace(/^face_skin_/, '') : '1';
             const clothesId = data.avatarData.clothes_type ? data.avatarData.clothes_type.replace(/^clothes_type_/, '') : '1';
-            const othersId = data.avatarData.others_type ? data.avatarData.others_type.replace(/^others_/, '') : '1';
+            // Если others_type отсутствует (null), не устанавливаем othersId
+            const othersId = data.avatarData.others_type ? data.avatarData.others_type.replace(/^others_/, '') : null;
             
             const userAssets = {
               body: `/parts/body/${data.avatarData.body_skin || 'body_skin_1'}.png`,
               face: `/parts/face/${data.avatarData.face_skin || 'face_skin_1'}.png`,
               clothes: `/parts/clothes/${data.avatarData.clothes_type || 'clothes_type_1'}.png`,
-              others: `/parts/others/${data.avatarData.others_type || 'others_1'}.png`,
+              others: data.avatarData.others_type ? `/parts/others/${data.avatarData.others_type}.png` : null,
               bodyId: bodyId,
               faceId: faceId,
               clothesId: clothesId,

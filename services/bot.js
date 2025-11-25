@@ -270,6 +270,8 @@ async function refreshToken(profile) {
   }
 }
 
+const STALE_BOT_STATE_THRESHOLD = 60 * 1000; // 60 секунд
+
 async function ensureBotFor(uid) {
   // Проверяем, есть ли уже бот для этого стримера локально
   if (botClients.has(uid) && botClients.get(uid).client) {
@@ -284,14 +286,20 @@ async function ensureBotFor(uid) {
   const currentProcessId = String(process.pid);
   
   if (botState && botState.active && botState.ownerProcessId) {
-    // Проверяем, является ли текущий процесс владельцем
     const ownerProcessId = String(botState.ownerProcessId);
     if (ownerProcessId && !ownerProcessId.startsWith(currentProcessId)) {
-      // Бот действительно запущен в другом процессе
-      logLine(`[bot] Bot for streamer ${uid} is already active in another process ${ownerProcessId}, skipping creation`);
-      throw new Error(`Bot is already active in another process`);
+      const lastUpdate = Number(botState.lastUpdate || 0);
+      const isStale = !lastUpdate || (Date.now() - lastUpdate > STALE_BOT_STATE_THRESHOLD);
+      if (isStale) {
+        logLine(`[bot] Stale bot state detected for streamer ${uid} (owner ${ownerProcessId}), reclaiming...`);
+        await stateManager.deleteBotState(uid).catch(err => {
+          logLine(`[bot] Failed to clear stale bot state: ${err.message}`);
+        });
+      } else {
+        logLine(`[bot] Bot for streamer ${uid} is already active in another process ${ownerProcessId}, skipping creation`);
+        throw new Error(`Bot is already active in another process`);
+      }
     } else {
-      // Бот был в этом же процессе, но упал - очищаем старое состояние
       logLine(`[bot] Bot state found for current process, but bot is not running locally. Clearing old state...`);
       await stateManager.deleteBotState(uid).catch(err => {
         logLine(`[bot] Failed to clear old bot state: ${err.message}`);
@@ -322,14 +330,20 @@ async function ensureBotFor(uid) {
     const recheckBotState = await stateManager.getBotState(uid);
     if (recheckBotState && recheckBotState.active && recheckBotState.ownerProcessId) {
       const recheckOwnerProcessId = String(recheckBotState.ownerProcessId);
-      // Проверяем, является ли текущий процесс владельцем
       if (recheckOwnerProcessId && !recheckOwnerProcessId.startsWith(currentProcessId)) {
-        // Бот действительно создан другим процессом
-        logLine(`[bot] Bot for streamer ${uid} was created by another process (${recheckOwnerProcessId}) while waiting for lock`);
-        await lock.unlock();
-        throw new Error(`Bot is already active in another process`);
+        const lastUpdate = Number(recheckBotState.lastUpdate || 0);
+        const isStale = !lastUpdate || (Date.now() - lastUpdate > STALE_BOT_STATE_THRESHOLD);
+        if (isStale) {
+          logLine(`[bot] Stale bot state detected during lock for streamer ${uid}, reclaiming from owner ${recheckOwnerProcessId}`);
+          await stateManager.deleteBotState(uid).catch(err => {
+            logLine(`[bot] Failed to clear stale bot state: ${err.message}`);
+          });
+        } else {
+          logLine(`[bot] Bot for streamer ${uid} was created by another process (${recheckOwnerProcessId}) while waiting for lock`);
+          await lock.unlock();
+          throw new Error(`Bot is already active in another process`);
+        }
       } else {
-        // Бот был в этом же процессе, но упал - очищаем старое состояние
         logLine(`[bot] Found stale bot state for current process, clearing...`);
         await stateManager.deleteBotState(uid).catch(err => {
           logLine(`[bot] Failed to clear stale bot state: ${err.message}`);
@@ -805,20 +819,50 @@ async function stopBotForStreamer(streamerId) {
     clearInterval(botData.avatarTimeoutInterval);
   }
   
+  const { stateManager } = require('../lib/state-redis');
+  await stateManager.deleteBotState(streamerId).catch(err => {
+    logLine(`[bot] Failed to delete bot state from Redis for streamer ${streamerId}: ${err.message}`);
+  });
+  
   botClients.delete(streamerId);
   logLine(`[bot] stopped for streamer ${streamerId}`);
   return true;
 }
 
-function status() {
-  return { 
-    running: botClients.size > 0,
-    bot_count: botClients.size,
-    bots: Array.from(botClients.entries()).map(([streamerId, data]) => ({
-      streamerId,
-      ready: data.ready,
-      activeAvatars: Array.from(data.activeAvatars || [])
-    }))
+function buildStatusEntry(streamerId, data) {
+  const entry = {
+    streamerId: streamerId ? String(streamerId) : null,
+    running: false,
+    ready: false,
+    channel: null,
+    activeAvatars: []
+  };
+
+  if (!data) return entry;
+
+  entry.running = Boolean(data.client && data.ready);
+  entry.ready = Boolean(data.ready);
+  entry.channel = data.profile?.login || null;
+  if (data.activeAvatars) {
+    entry.activeAvatars = Array.from(data.activeAvatars);
+  }
+
+  return entry;
+}
+
+function status(streamerId) {
+  if (streamerId) {
+    const data = botClients.get(String(streamerId));
+    return buildStatusEntry(streamerId, data);
+  }
+
+  const bots = Array.from(botClients.entries()).map(([id, data]) => buildStatusEntry(id, data));
+  const runningBots = bots.filter((b) => b.running);
+
+  return {
+    running: runningBots.length > 0,
+    bot_count: runningBots.length,
+    bots
   };
 }
 
@@ -979,6 +1023,7 @@ function startRaceCountdown(streamerId, client, channel, raceState) {
   // Emit race start event to overlay
   const raceStartData = {
     participants: Array.from(raceState.participants),
+    participantNames: Object.fromEntries(raceState.participantNames),
     countdown: 3
   };
   logLine(`[bot] Emitting raceStart event: ${JSON.stringify(raceStartData)}`);
@@ -1009,6 +1054,9 @@ function startRaceMonitoring(streamerId, client, channel, raceState) {
 }
 
 function checkRaceCheering(text, client, channel, raceState, streamerId) {
+  // Проверяем, что гонка активна, запущена и не завершена
+  if (!raceState.isActive || !raceState.raceStarted || raceState.raceFinished) return;
+  
   // Check if message mentions any race participant
   const participants = Array.from(raceState.participants);
   

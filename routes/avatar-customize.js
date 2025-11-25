@@ -1,4 +1,4 @@
-const { getAvailableAvatarParts, updateAvatarPart, getAvatarByTwitchId } = require('../db');
+const { getAvailableAvatarParts, updateAvatarPart, getAvatarByTwitchId, checkPartExists } = require('../db');
 
 function registerAvatarCustomizeRoutes(app) {
   // Get available avatar parts
@@ -14,6 +14,32 @@ function registerAvatarCustomizeRoutes(app) {
       res.status(500).json({
         success: false,
         error: 'Failed to get avatar parts'
+      });
+    }
+  });
+
+  // Check if part file exists
+  app.get('/api/avatar/check-part', (req, res) => {
+    try {
+      const { layer, partId } = req.query;
+      
+      if (!layer || !partId) {
+        return res.status(400).json({
+          success: false,
+          error: 'Missing layer or partId'
+        });
+      }
+
+      const exists = checkPartExists(layer, partId);
+      res.json({
+        success: true,
+        data: { exists }
+      });
+    } catch (error) {
+      console.error('Error checking part:', error);
+      res.status(500).json({
+        success: false,
+        error: 'Failed to check part'
       });
     }
   });
@@ -76,12 +102,12 @@ function registerAvatarCustomizeRoutes(app) {
   // Update avatar part
   app.post('/api/avatar/update', (req, res) => {
     try {
-      const { userId, partType, partId } = req.body;
-      
-      if (!userId || !partType || !partId) {
+      let { userId, partType, partId } = req.body;
+
+      if (!userId || !partType) {
         return res.status(400).json({
           success: false,
-          error: 'Missing required parameters: userId, partType, partId'
+          error: 'Missing required parameters: userId, partType'
         });
       }
 
@@ -93,8 +119,26 @@ function registerAvatarCustomizeRoutes(app) {
         });
       }
 
+      if (typeof partId === 'string') {
+        partId = partId.trim();
+        if (partId === '') {
+          partId = null;
+        }
+      }
+
+      if (partId === '__empty__') {
+        partId = null;
+      }
+
+      if (typeof partId === 'undefined') {
+        return res.status(400).json({
+          success: false,
+          error: 'Missing required parameter: partId'
+        });
+      }
+
       const success = updateAvatarPart(userId, partType, partId);
-      
+
       if (success) {
         // Clear avatar cache for this user
         const { emit } = require('../lib/bus');

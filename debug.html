@@ -422,7 +422,8 @@
                 // Проверка бота
                 const botResponse = await fetch('/bot/status');
                 const botData = await botResponse.json();
-                document.getElementById('botStatus').textContent = botData.running ? '✅' : '❌';
+                const botRunning = botData.current ? botData.current.running : botData.running;
+                document.getElementById('botStatus').textContent = botRunning ? '✅' : '❌';
                 
                 // Проверка подписчиков
                 const subsResponse = await fetch('/debug/subscribers');
